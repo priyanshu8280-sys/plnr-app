@@ -1,0 +1,78 @@
+/* ═══ Performance: keep plnr smooth on phones ═══
+   Loaded last. Desktop keeps the full effects; touch devices and the Android app
+   get the same look drawn the cheap way. */
+
+/* The background glow is painted once on its own layer instead of on every scroll
+   ("background-attachment: fixed" repaints the whole page while scrolling). */
+html, body, :root[data-theme=light] body { background: var(--bg) !important; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1100px 520px at 50% -12%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%),
+    radial-gradient(700px 400px at 100% 110%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 60%);
+  transform: translateZ(0);
+}
+
+/* list rows no longer re-animate every time the list is redrawn */
+.entry, .expense-cat-group, .bd-row, .t-item, .p-task { animation: none !important; }
+
+/* nothing needs a permanent GPU layer */
+.card, .summary-cell, .tab-item, .dock-ai, .cal-day, .p-cal-cell { will-change: auto !important; }
+
+@media (pointer: coarse) {
+  /* Frosted-glass blur is the most expensive effect on a phone GPU: use solid surfaces instead. */
+  .card, .header, .p-header, .t-header, .tab-bar, .p-day-panel, .sheet, .hero,
+  .ai-panel, .th-panel, .ai-overlay, .th-overlay, .sheet-overlay {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .card, .header, .p-header, .t-header, .p-day-panel { background: var(--surface) !important; }
+  .budget-insights-card { background: none !important; }
+  .tab-bar { background: color-mix(in srgb, var(--surface) 97%, transparent) !important; }
+  .ai-panel, .th-panel { background: var(--surface) !important; }
+  .sheet-overlay { background: #000000b3 !important; }
+  .ai-overlay, .th-overlay { background: #000000a6 !important; }
+  .pn-card { -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); }
+
+  /* softer, cheaper shadows */
+  .card { box-shadow: 0 6px 18px -12px #00000066 !important; }
+
+  /* calendar glow layers only matter with a mouse */
+  .glow-grid > *:not(.empty) { background-image: none !important; }
+  .glow-grid > *:not(.empty)::before { display: none !important; }
+
+  /* the card spotlight edge-light follows a mouse; not used on touch */
+  .spot::after { display: none !important; }
+
+  /* screen switches: a quick fade only */
+  .view.active { animation-duration: .25s !important; }
+  .view.active .main > *, .view.active .p-main > *, .view.active .t-main > * { animation: none !important; }
+
+  /* the hero's grid texture uses a mask; drop it on phones */
+  .hero::after { display: none !important; }
+}
+
+html { scroll-behavior: auto !important; }
+
+@media (pointer: coarse) {
+  /* each card repaints on its own instead of with the whole page */
+  .card, .hero, .p-day-panel, .t-main > * { contain: layout paint; }
+  .hero { box-shadow: 0 10px 24px -16px #00000080 !important; }
+  .main, .p-main, .t-main { touch-action: pan-y; }
+}
+
+/* ── Extra smoothness on phones ─────────────────────── */
+@media (pointer: coarse) {
+  .card, .summary-cell, .p-stats > *, .p-pri-card, .hero-chip { box-shadow: none !important; }
+  /* one cheap gradient instead of two large radial ones */
+  .hero {
+    background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 22%, var(--surface)) 0%, var(--surface) 62%) !important;
+    box-shadow: none !important;
+  }
+  .tab-bar { box-shadow: 0 8px 20px -10px #00000099 !important; }
+  .dock-ai, #fab { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent) !important; }
+}

@@ -1,0 +1,113 @@
+/* ═══ Phone-style notification cards (glass) ═══ */
+.pn-stack {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(400px, calc(100% - 20px));
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.pn-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 22px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid color-mix(in srgb, #fff 12%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent),
+    0 18px 40px -12px #000000a8,
+    0 2px 8px #00000033;
+  opacity: 0;
+  transform: translateY(-120%) scale(.96);
+  transition: transform .55s cubic-bezier(.2, 1.15, .35, 1), opacity .35s ease;
+}
+:root[data-theme=light] .pn-card {
+  background: color-mix(in srgb, #ffffff 68%, transparent);
+  border-color: color-mix(in srgb, #000 6%, transparent);
+  box-shadow: inset 0 1px 0 #ffffffcc, 0 16px 36px -14px #0a0a0c40, 0 2px 6px #0a0a0c14;
+}
+.pn-card.in { opacity: 1; transform: none; }
+.pn-card.out { opacity: 0; transform: translateY(-110%) scale(.96); transition: transform .4s cubic-bezier(.4, 0, .2, 1), opacity .3s ease; }
+.pn-card.out-side { opacity: 0; transform: translateX(110%); transition: transform .35s ease, opacity .3s ease; }
+.pn-card:active { transform: scale(.98); }
+
+.pn-icon { width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0; box-shadow: 0 2px 6px #00000040; }
+.pn-main { min-width: 0; flex: 1; }
+.pn-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.pn-app { font-family: Geist Mono, monospace; font-size: 10.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--text-3); }
+.pn-time { font-family: Geist Mono, monospace; font-size: 10.5px; color: var(--text-3); }
+.pn-title { font-family: Geist, system-ui, sans-serif; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--text); }
+.pn-body { font-family: Geist, system-ui, sans-serif; font-size: 13px; line-height: 1.4; color: var(--text-2); margin-top: 1px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pn-body:empty { display: none; }
+
+/* small coloured accent on the icon edge for the alert type */
+.pn-card { position: relative; }
+.pn-card::before {
+  content: ""; position: absolute; left: 10px; top: 10px; width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--surface) 70%, transparent); opacity: 0;
+}
+.pn-warn::before { background: #f5b942; opacity: 1; }
+.pn-bad::before { background: #ff5f6d; opacity: 1; }
+.pn-good::before { background: #34d399; opacity: 1; }
+
+/* the app's original bottom toast is replaced by the card */
+.toast.pn-hidden-toast { visibility: hidden !important; }
+
+/* ═══ Smoother motion everywhere ═══ */
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: no-preference) {
+  /* switching Budget / Planner / Tasks */
+  /* "backwards" (not "both"): once finished, nothing stays applied, so pop-up panels inside a screen stay pinned to the window. */
+  .view.active { animation: plnr-view-in .5s cubic-bezier(.22, 1, .36, 1) backwards; }
+  .view.active .main > *, .view.active .p-main > *, .view.active .t-main > * {
+    animation: plnr-rise .6s cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+  .view.active .main > :nth-child(2), .view.active .p-main > :nth-child(2), .view.active .t-main > :nth-child(2) { animation-delay: .05s; }
+  .view.active .main > :nth-child(3), .view.active .p-main > :nth-child(3), .view.active .t-main > :nth-child(3) { animation-delay: .1s; }
+  .view.active .main > :nth-child(4), .view.active .t-main > :nth-child(4) { animation-delay: .15s; }
+  .view.active .main > :nth-child(n+5), .view.active .t-main > :nth-child(n+5) { animation-delay: .2s; }
+
+  /* bottom sheets glide up with a soft spring, backdrop fades */
+  .sheet-overlay.open { animation: plnr-fade .3s ease both; }
+  .sheet-overlay.open .sheet { animation: plnr-sheet-in .55s cubic-bezier(.2, 1.1, .35, 1) both !important; }
+  .confirm-overlay.open .confirm-box { animation: plnr-pop .35s cubic-bezier(.2, 1.2, .35, 1) both; }
+
+  /* list rows and calendar cells settle in */
+  .entry, .expense-cat-group, .bd-row, .t-item, .p-task { animation: plnr-rise .45s cubic-bezier(.22, 1, .36, 1) backwards; }
+
+  /* gentle colour/size transitions on frequently changing things */
+  .card, .summary-cell, .tab-item, .dock-ai, .cal-day, .p-cal-cell { will-change: transform; }
+  .tab-item { transition: background-color .3s ease, color .3s ease, box-shadow .3s ease, transform .3s cubic-bezier(.22, 1, .36, 1) !important; }
+}
+@keyframes plnr-view-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes plnr-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes plnr-fade { from { opacity: 0; } }
+@keyframes plnr-sheet-in { from { transform: translateY(60px); opacity: 0; } }
+@keyframes plnr-pop { from { transform: scale(.92); opacity: 0; } }
+@media (min-width: 30rem) and (hover: hover) and (pointer: fine) {
+  @keyframes plnr-sheet-in { from { transform: translateY(24px) scale(.98); opacity: 0; } }
+}
+
+/* ── Compact notification card ─────────────────────── */
+.pn-stack { width: min(360px, calc(100% - 28px)); top: calc(8px + env(safe-area-inset-top, 0px)); gap: 6px; }
+.pn-card { gap: 10px; padding: 9px 12px; border-radius: 18px; align-items: center; will-change: transform; }
+.pn-icon { width: 30px; height: 30px; border-radius: 8px; }
+.pn-top { margin-bottom: 0; }
+.pn-app, .pn-time { font-size: 9.5px; }
+.pn-title { font-size: 13px; line-height: 1.25; }
+.pn-body { font-size: 12px; line-height: 1.3; -webkit-line-clamp: 1; }
+.pn-card::before { left: 8px; top: 8px; width: 8px; height: 8px; }

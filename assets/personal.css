@@ -1,0 +1,356 @@
+/* ═══ Personal UI layer: layout & component redesign (colours come from the theme vars) ═══ */
+
+/* ── Balance hero ─────────────────────────────────────────── */
+.hero {
+  grid-area: hero;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 12px;
+  padding: 20px 20px 18px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
+    var(--surface);
+  box-shadow: var(--shadow);
+}
+.hero::after { /* fine grid texture */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--text) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 4%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask: linear-gradient(200deg, #000, transparent 65%);
+  mask: linear-gradient(200deg, #000, transparent 65%);
+}
+.hero > * { position: relative; z-index: 1; }
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.hero-who { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.hero-hello { font-size: 12px; color: var(--text-3); font-family: Geist Mono, monospace; letter-spacing: .5px; }
+.hero-name { font-family: Instrument Serif, serif; font-size: 26px; line-height: 1.1; color: var(--text); }
+.hero-name-add { font-size: 18px; color: var(--accent); }
+.hero-avatar {
+  width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, var(--surface)), var(--surface2));
+  color: var(--text); font-family: Geist Mono, monospace; font-weight: 600; font-size: 14px; letter-spacing: .5px;
+  transition: transform .3s var(--ease-out, ease), box-shadow .3s ease;
+}
+.hero-avatar:hover { transform: rotate(-6deg) scale(1.06); box-shadow: 0 0 22px var(--glow-soft, transparent); }
+.hero-label { font-family: Geist Mono, monospace; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--text-3); }
+.hero-amount {
+  font-family: Instrument Serif, serif;
+  font-size: clamp(44px, 9vw, 64px);
+  line-height: 1;
+  letter-spacing: -.03em;
+  margin: 6px 0 16px;
+  color: var(--text);
+  animation: rise .6s var(--ease-out, ease) both;
+}
+.hero.over .hero-amount { color: var(--red); }
+.hero-meter { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
+.hero-meter span {
+  display: block; height: 100%; width: 0; border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: width 1s var(--ease-out, ease);
+}
+.hero.over .hero-meter span { background: var(--red); box-shadow: none; }
+.hero-meter-cap { display: flex; justify-content: space-between; margin-top: 8px; font-family: Geist Mono, monospace; font-size: 10px; color: var(--text-3); }
+.hero-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.hero-chip {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border: 1px solid var(--hairline, var(--border));
+}
+.hc-ico {
+  width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; flex-shrink: 0;
+}
+.hero-chip.in .hc-ico { background: color-mix(in srgb, var(--accent3) 18%, transparent); color: var(--accent3); }
+.hero-chip.out .hc-ico { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+.hc-lbl { display: block; font-family: Geist Mono, monospace; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-3); }
+.hc-val { display: block; font-family: Geist Mono, monospace; font-size: 14px; font-weight: 500; color: var(--text); }
+
+/* the hero replaces the old 4-cell summary strip */
+.budget-summary-card { display: none !important; }
+
+/* grid placement on desktop */
+:root body .main { grid-template-areas: "hero" "income" "expenses" "charts" "history"; }
+.hero { margin-bottom: 0; }
+@media not ((min-width:30rem) and (hover:hover) and (pointer:fine)) {
+  .hero { margin-bottom: 12px; }
+}
+@media (min-width:44rem) {
+  :root body .main { grid-template-areas: "hero hero" "income expenses" "charts charts" "history history"; }
+}
+@media (min-width:66rem) {
+  :root body .main {
+    grid-template: "hero charts" "income charts" "expenses charts" 1fr "history history" / minmax(0, 5fr) minmax(0, 9fr);
+  }
+}
+
+/* ── Floating dock navigation (all screen sizes) ─────────── */
+:root body .tab-bar {
+  inset: auto auto calc(14px + var(--safe-b)) 50% !important;
+  transform: translateX(-50%);
+  width: auto !important;
+  flex-direction: row !important;
+  gap: 4px;
+  padding: 6px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--hairline-strong, var(--border)) !important;
+  box-shadow: 0 18px 40px -12px #000000b0, 0 0 0 1px color-mix(in srgb, #fff 3%, transparent) inset !important;
+}
+:root body .tab-item {
+  flex: none !important;
+  flex-direction: row !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  padding: 11px 18px !important;
+  border-radius: 999px !important;
+  font-size: 10.5px !important;
+}
+:root body .tab-item svg { width: 18px; height: 18px; }
+@media (max-width: 420px) {
+  :root body .tab-item { padding: 11px 14px !important; }
+}
+@media (min-width:66rem) {
+  :root .view { margin-inline-start: var(--workspace-inset) !important; }
+}
+:root body .view { padding-bottom: calc(110px + var(--safe-b)) !important; }
+body.has-tabs .fab { bottom: calc(86px + var(--safe-b)); }
+@media (min-width:66rem) { body.has-tabs .fab, :root .t-fab-add { bottom: 28px !important; } }
+
+/* ── Header: month switcher becomes a pill ─────────────── */
+.month-nav {
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid var(--hairline, var(--border));
+}
+.month-nav .nav-btn, .p-nav .nav-btn { border-radius: 999px !important; }
+.month-label { border-radius: 999px; }
+.header .icon-btn { border-radius: 12px !important; }
+
+/* ── Section titles: calmer, sentence case ─────────────── */
+.card-title, .chart-title, .bd-title, .p-an-title {
+  text-transform: none !important;
+  letter-spacing: .2px !important;
+  font-size: 13px !important;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+/* ── Income / expense cards get icon tiles ─────────────── */
+#incomeHead > div:first-child, #expenseHead > div:first-child {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 12px;
+  align-items: center;
+}
+#incomeHead > div:first-child::before, #expenseHead > div:first-child::before {
+  grid-row: 1 / span 2;
+  width: 40px; height: 40px; border-radius: 13px;
+  display: grid; place-items: center; font-size: 18px;
+}
+#incomeHead > div:first-child::before {
+  content: "↗";
+  background: color-mix(in srgb, var(--accent3) 16%, transparent);
+  color: var(--accent3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent3) 30%, transparent);
+}
+#expenseHead > div:first-child::before {
+  content: "↘";
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 28%, transparent);
+}
+.card-total { font-size: 26px !important; }
+
+/* add buttons: quieter ghost pills */
+.add-btn {
+  border-style: solid !important;
+  border-color: var(--hairline-strong, var(--border)) !important;
+  background: color-mix(in srgb, var(--text) 3%, transparent) !important;
+  margin: 0 14px 14px !important;
+  width: calc(100% - 28px) !important;
+}
+
+/* ── Category rows: dot becomes a tinted tile ─────────── */
+.expense-cat-dot, .bd-dot, .manage-dot {
+  position: relative;
+  width: 26px !important; height: 26px !important;
+  border-radius: 9px !important;
+  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--surface) 78%, transparent);
+}
+.expense-cat-dot::after, .bd-dot::after, .manage-dot::after {
+  content: ""; position: absolute; inset: 9px; border-radius: 50%; background: inherit;
+}
+.bd-name { gap: 10px !important; }
+.bd-bar { height: 6px !important; border-radius: 99px !important; }
+.bd-fill { border-radius: 99px !important; }
+.bd-row { border-radius: 12px; padding: 8px 6px !important; }
+
+.expense-cat-head, .entry { border-radius: 12px; }
+.expense-cat-group { border-bottom: none !important; }
+.date-group {
+  font-size: 10px !important; letter-spacing: 1.4px; padding-top: 14px !important;
+  color: var(--text-4) !important;
+}
+
+/* ── Budget calendar: round date bubbles ─────────────── */
+.cal-grid { gap: 6px !important; }
+.cal-day { border-radius: 50% !important; }
+.cal-day.today:not(.selected) { background: color-mix(in srgb, var(--accent3) 14%, transparent); }
+
+/* ── Planner tiles & tasks ─────────────────────────── */
+.p-cal-cell { border-radius: 14px !important; }
+.p-stats > *, .p-pri-card { border-radius: 14px !important; }
+
+/* ── Settings: small value hint ───────────────────── */
+.si-sub { font-family: Geist Mono, monospace; font-size: 11px; color: var(--text-3); margin-right: 4px; }
+
+/* ── Sheets: bigger, softer corners ───────────────── */
+.sheet { border-radius: 26px 26px 0 0 !important; }
+@media (min-width:30rem) and (hover:hover) and (pointer:fine) {
+  .sheet { border-radius: 24px !important; }
+}
+
+/* ── Inside the Android app ─────────────────────────── */
+.in-app .install-action, .in-app #headerInstallBtn, .in-app #settingsInstall { display: none !important; }
+
+/* sheets: solid enough that the page behind never shows through */
+.sheet { background: color-mix(in srgb, var(--surface) 99%, transparent) !important; }
+
+/* small footer under Settings */
+.settings-foot { margin: 14px 0 0; text-align: center; font: 11px Geist Mono, monospace; letter-spacing: .6px; color: var(--text-3); }
+
+/* ── Name / welcome card ─────────────────────────────── */
+.nm-overlay {
+  position: fixed; inset: 0; z-index: 260;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: max(14vh, calc(env(safe-area-inset-top, 0px) + 40px)) 18px 18px;
+  background: #00000099;
+  opacity: 0; transition: opacity .3s ease;
+}
+.nm-overlay.open { opacity: 1; }
+.nm-overlay.closing { opacity: 0; }
+.nm-card {
+  width: min(380px, 100%);
+  display: grid; justify-items: center; gap: 10px;
+  padding: 26px 22px 16px; border-radius: 26px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    var(--surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 30px 60px -20px #000000c0;
+  transform: translateY(18px) scale(.94); opacity: 0;
+  transition: transform .5s cubic-bezier(.2, 1.25, .35, 1), opacity .3s ease;
+}
+.nm-overlay.open .nm-card { transform: none; opacity: 1; }
+.nm-overlay.closing .nm-card { transform: translateY(10px) scale(.96); opacity: 0; transition-duration: .25s; }
+.nm-badge {
+  width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; font-size: 26px; color: #fff;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 75%, #fff), var(--accent));
+  box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+  animation: nm-wave 1.2s .35s ease both;
+}
+@keyframes nm-wave { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
+.nm-title { margin: 6px 0 0; font: 400 30px/1.1 Instrument Serif, serif; color: var(--text); text-align: center; }
+.nm-title span { color: var(--accent); }
+.nm-sub { margin: 0 0 6px; font: 12.5px/1.45 Geist, system-ui, sans-serif; color: var(--text-3); text-align: center; max-width: 30ch; }
+.nm-input {
+  width: 100%; box-sizing: border-box; padding: 14px 16px; border-radius: 16px; text-align: center;
+  font: 500 17px Geist, system-ui, sans-serif; color: var(--text);
+  background: var(--surface2); border: 1px solid var(--hairline-strong, var(--border));
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.nm-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+.nm-save {
+  width: 100%; margin-top: 4px; padding: 14px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 600 14px Geist, system-ui, sans-serif; letter-spacing: .3px; color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));
+  box-shadow: 0 8px 22px -8px color-mix(in srgb, var(--accent) 75%, transparent);
+  transition: transform .2s cubic-bezier(.2, 1.2, .35, 1);
+}
+.nm-save:active { transform: scale(.96); }
+.nm-skip { border: 0; background: none; padding: 8px 12px; cursor: pointer; font: 12.5px Geist Mono, monospace; color: var(--text-3); }
+
+/* ── + button: entrance, breathing glow, + → × and menu reveal ── */
+#fab {
+  isolation: isolate;
+  transition: transform .45s cubic-bezier(.2, 1.35, .35, 1), box-shadow .3s ease, background .3s ease !important;
+  animation: fab-in .7s 1.95s cubic-bezier(.2, 1.4, .35, 1) backwards;
+}
+#fab::after { /* soft glow that breathes behind the button */
+  content: ""; position: absolute; inset: -2px; z-index: -1; border-radius: 50%;
+  background: var(--accent); opacity: .35;
+  animation: fab-breathe 2.8s 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+#fab:active { transform: scale(.88) !important; }
+body:has(#fabMenu.open) #fab { transform: rotate(135deg) scale(.96); box-shadow: 0 6px 18px -6px #00000080 !important; }
+body:has(#fabMenu.open) #fab::after { animation: none; opacity: 0; }
+
+#fabMenu.open .fab-option { animation: fab-opt .42s cubic-bezier(.2, 1.3, .35, 1) backwards; }
+#fabMenu.open .fab-option:nth-child(1) { animation-delay: .06s; }
+#fabMenu.open .fab-option:nth-child(2) { animation-delay: 0s; }
+#fabBackdrop.open { background: #0000004d !important; animation: fab-dim .25s ease both; }
+
+@keyframes fab-in { from { transform: scale(0) rotate(-180deg); opacity: 0; } }
+@keyframes fab-breathe { 0%, 100% { transform: scale(1); opacity: .32; } 50% { transform: scale(1.28); opacity: 0; } }
+@keyframes fab-opt { from { opacity: 0; transform: translateY(18px) scale(.85); } }
+@keyframes fab-dim { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #fab, #fab::after, #fabMenu.open .fab-option { animation: none !important; }
+}
+
+/* the + menu sits above the button (the button was raised above the dock) */
+#fabMenu { bottom: calc(86px + 56px + 12px + var(--safe-b)) !important; right: 16px; }
+@media (min-width: 66rem) { #fabMenu { bottom: 96px !important; right: var(--workspace-inset); } }
+
+/* ── Compact top bar on phones: scrolls away with the page, slimmer, bigger date ── */
+@media (max-width: 44rem) {
+  .header, .p-header, .t-header {
+    position: relative !important;
+    top: auto !important;
+    padding: 8px 12px !important;
+    padding-top: max(8px, env(safe-area-inset-top, 0px)) !important;
+    border-bottom: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .in-app .header, .in-app .p-header, .in-app .t-header { padding-top: 10px !important; }
+
+  .header .logo { font-size: 26px; line-height: 1; }
+
+  /* date pill: snug buttons, larger text */
+  .month-nav { padding: 3px !important; gap: 0 !important; }
+  .month-nav .nav-btn { width: 32px !important; height: 32px !important; font-size: 18px; border: 0 !important; background: color-mix(in srgb, var(--text) 6%, transparent) !important; }
+  .month-label { min-width: 0 !important; padding: 1px 10px !important; font-size: 19px !important; line-height: 1.05 !important; }
+  .month-label .y { font-size: 10.5px !important; margin-top: 2px !important; }
+
+  .header-right { gap: 6px !important; margin-left: 6px !important; }
+  .header .icon-btn { width: 34px !important; height: 34px !important; }
+  .header .icon-btn svg { width: 17px; height: 17px; }
+
+  /* Planner & Tasks headers match */
+  .p-title, .t-title { font-size: 26px !important; }
+  .p-nav { gap: 6px !important; margin-top: 2px !important; }
+  .p-nav .nav-btn { width: 32px !important; height: 32px !important; border-radius: 999px !important; }
+  .p-nav-label { min-width: 0 !important; padding: 0 8px; font-size: 19px !important; }
+
+  /* content starts right under the slimmer bar */
+  .main, .p-main, .t-main { padding-top: 6px !important; }
+}
+
+/* App updates row */
+#settingsUpdate[data-state="ready"] .si-sub { color: var(--accent); font-weight: 600; }
+#settingsUpdate[data-state="busy"] .si-arrow { opacity: .7; }
+#settingsUpdate[data-state="busy"] .si-arrow::after { content: ""; display: inline-block; width: 10px; height: 10px; margin-left: 6px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: upd-spin .7s linear infinite; vertical-align: -1px; }
+@keyframes upd-spin { to { transform: rotate(360deg); } }

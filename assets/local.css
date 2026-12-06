@@ -1,0 +1,299 @@
+/* Local-only copy: hide cloud sign-in, sync and feedback UI. */
+#settingsAuth,
+#settingsFeedback,
+#authReminder,
+#authSheet,
+#migrationSheet,
+#feedbackSheet {
+  display: none !important;
+}
+
+/* ── Shared glow colour (plnr gold, one hue everywhere) ──── */
+:root {
+  --glow: var(--accent);
+  --glow-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --glow-mid: color-mix(in srgb, var(--accent) 45%, transparent);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+}
+:root[data-theme=light] {
+  --glow-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --glow-mid: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* ── Calendar cursor glow ─────────────────────────────────── */
+.glow-grid > * {
+  --gx: -999px;
+  --gy: -999px;
+  --go: 0;
+  position: relative;
+  isolation: isolate;
+  transition: transform .35s var(--ease-out), box-shadow .3s ease, color .2s ease;
+}
+.glow-grid.glow-on > * { --go: 1; }
+
+/* soft light inside each date, centred on the cursor */
+.glow-grid > *:not(.empty) {
+  background-image: radial-gradient(
+    130px circle at var(--gx) var(--gy),
+    color-mix(in srgb, var(--glow) calc(var(--go) * 13%), transparent),
+    transparent 70%
+  ) !important;
+}
+
+/* gold border light that spills onto neighbouring dates */
+.glow-grid > *:not(.empty)::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    110px circle at var(--gx) var(--gy),
+    var(--glow),
+    color-mix(in srgb, var(--glow) 35%, transparent) 45%,
+    transparent 75%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: var(--go);
+  transition: opacity .35s ease;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .glow-grid > *:not(.empty):hover {
+    transform: translateY(-2px) scale(1.04);
+    color: var(--accent);
+    z-index: 1;
+    box-shadow:
+      0 0 0 1px var(--glow-mid),
+      0 6px 18px var(--glow-soft),
+      0 0 28px var(--glow-soft);
+  }
+}
+.glow-grid > *:not(.empty):active {
+  transform: scale(.94);
+  transition-duration: .08s;
+}
+
+/* ── Card spotlight: a gold edge-light follows the cursor ── */
+.spot { --sx: -999px; --sy: -999px; --so: 0; position: relative; }
+.spot.spot-on { --so: 1; }
+.spot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--sx) var(--sy), var(--glow-mid), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: var(--so);
+  transition: opacity .4s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ── Tap ripple ───────────────────────────────────────── */
+.rp-wrap {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+.rp {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--glow);
+  opacity: .28;
+  transform: scale(0);
+  animation: rp .6s var(--ease-out) forwards;
+}
+@keyframes rp {
+  to { transform: scale(var(--rs, 40)); opacity: 0; }
+}
+
+/* ── Press feedback on buttons and rows ───────────────── */
+.add-btn, .btn-save, .btn-cancel, .btn-del, .nav-btn, .icon-btn, .tab-item,
+.month-pick-item, .pri-chip, .bd-row, .entry, .expense-cat-head, .settings-item,
+.manage-tab, .fab-option {
+  transition: transform .3s var(--ease-out), background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .25s ease;
+}
+.add-btn:active, .btn-save:active, .btn-cancel:active, .btn-del:active, .nav-btn:active,
+.icon-btn:active, .tab-item:active, .month-pick-item:active, .pri-chip:active,
+.manage-tab:active, .fab-option:active {
+  transform: scale(.95);
+  transition-duration: .08s;
+}
+.bd-row:active, .entry:active, .expense-cat-head:active, .settings-item:active {
+  transform: scale(.985);
+  transition-duration: .08s;
+}
+
+@media (hover: hover) {
+  .nav-btn:hover, .icon-btn:hover {
+    border-color: var(--glow-mid);
+    color: var(--accent);
+    box-shadow: 0 0 14px var(--glow-soft);
+  }
+  .add-btn:hover {
+    border-color: var(--glow-mid);
+    color: var(--accent);
+    background: var(--glow-soft);
+  }
+  .month-pick-item:hover {
+    border-color: var(--glow-mid);
+    color: var(--accent);
+    box-shadow: 0 0 16px var(--glow-soft);
+    transform: translateY(-2px);
+  }
+  .btn-save:hover { box-shadow: 0 4px 18px var(--glow-mid); }
+  .fab:hover { box-shadow: 0 6px 26px var(--glow-mid), 0 0 0 6px var(--glow-soft); }
+  .bd-row:hover .bd-fill { filter: brightness(1.15) saturate(1.1); }
+  .entry:hover, .expense-cat-head:hover, .settings-item:hover { background-color: var(--glow-soft); }
+}
+
+/* sheets glide in a little softer */
+.sheet { transition-timing-function: var(--ease-out) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-grid > *, .rp, .fab, .add-btn, .nav-btn, .icon-btn, .month-pick-item { transition: none !important; animation: none !important; }
+}
+
+/* ── Graph & number animations ────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  /* Planner "done" ring draws itself */
+  .p-donut-wrap svg circle:nth-child(2) {
+    animation: ring-draw 1.2s var(--ease-out) both;
+  }
+  .p-donut-center { animation: pop-in .6s .35s var(--ease-out) both; }
+
+  /* category bars grow from the left, one after another */
+  .bd-fill { animation: bar-grow .9s var(--ease-out) both; transform-origin: left center; }
+  .bd-row:nth-child(2) .bd-fill { animation-delay: .08s; }
+  .bd-row:nth-child(3) .bd-fill { animation-delay: .16s; }
+  .bd-row:nth-child(4) .bd-fill { animation-delay: .24s; }
+  .bd-row:nth-child(n+5) .bd-fill { animation-delay: .32s; }
+
+  /* totals and stats float up */
+  .summary-cell .val, .card-total, .donut-center-val, .p-stats > *, .p-pri-card {
+    animation: rise .55s var(--ease-out) both;
+  }
+  .summary-cell:nth-child(2) .val { animation-delay: .05s; }
+  .summary-cell:nth-child(3) .val { animation-delay: .1s; }
+  .summary-cell:nth-child(4) .val { animation-delay: .15s; }
+  .p-stats > :nth-child(2), .p-pri-card:nth-child(2) { animation-delay: .06s; }
+  .p-stats > :nth-child(3), .p-pri-card:nth-child(3) { animation-delay: .12s; }
+  .p-stats > :nth-child(4) { animation-delay: .18s; }
+
+  /* chart canvases fade in as they draw */
+  #pieChart, #monthChart, #budgetHistoryChart { animation: fade-in .5s ease both; }
+}
+
+@keyframes ring-draw { from { stroke-dasharray: 0 400; } }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.8); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* interactive: chart cards lift slightly on hover */
+@media (hover: hover) {
+  .budget-insights-card .charts, .budget-insights-card .breakdown, .p-donut-wrap {
+    transition: transform .35s var(--ease-out);
+  }
+  .p-donut-wrap:hover { transform: scale(1.04); }
+  .p-pri-card { transition: transform .3s var(--ease-out), box-shadow .3s ease; }
+  .p-pri-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px var(--glow-soft); }
+}
+
+/* ══ Premium look: Obsidian · Pearl · Azure ══════════════════ */
+:root {
+  --radius: 16px;
+  --radius-sm: 10px;
+  --on-accent: #ffffff;
+  --hairline: color-mix(in srgb, var(--text) 8%, transparent);
+  --hairline-strong: color-mix(in srgb, var(--text) 14%, transparent);
+  --shadow: 0 1px 0 color-mix(in srgb, #fff 4%, transparent) inset, 0 18px 40px -18px #000000cc;
+}
+:root[data-theme=light] {
+  --shadow: 0 1px 2px #0a0a0c0a, 0 12px 32px -16px #0a0a0c26;
+}
+
+/* soft azure light behind the whole app */
+html, body {
+  background:
+    radial-gradient(1100px 520px at 50% -12%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%),
+    radial-gradient(700px 400px at 100% 110%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root[data-theme=light] body {
+  background:
+    radial-gradient(1100px 520px at 50% -12%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* glassy cards, header and tab bar with hairline borders */
+.card, .header, .p-header, .t-header, .tab-bar, .p-day-panel, .p-stats > *, .p-pri-card, .summary-cell {
+  border-color: var(--hairline) !important;
+}
+.card, .header, .p-header, .t-header, .tab-bar, .p-day-panel {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, var(--text) 3%), color-mix(in srgb, var(--surface) 86%, transparent));
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+.budget-insights-card { background: none !important; backdrop-filter: none !important; }
+.sheet {
+  background: color-mix(in srgb, var(--surface) 94%, transparent) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid var(--hairline-strong);
+}
+
+/* brand mark: pearl wordmark, azure dot */
+.logo { color: var(--text) !important; }
+.logo em { color: var(--accent) !important; }
+.p-title, .t-title { color: var(--text) !important; }
+
+/* filled azure controls get white text and a gentle glow */
+.btn-save, .fab, .t-fab-add, .manage-add-btn, .new-cat-ok, .auth-sheet .btn-sign, .nav-btn:active {
+  color: var(--on-accent) !important;
+}
+.btn-save, .fab, .t-fab-add, .manage-add-btn, .new-cat-ok {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)) !important;
+  box-shadow: 0 1px 0 #ffffff33 inset, 0 8px 22px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.btn-save, .btn-cancel, .btn-del, .add-btn { border-radius: 999px !important; }
+
+/* active tab: pearl text on a subtle azure pill */
+.tab-item.active {
+  color: var(--text) !important;
+  background: color-mix(in srgb, var(--accent) 16%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.tab-item.active svg { stroke: var(--accent); }
+
+/* money: big numbers a touch tighter */
+.card-total, .summary-cell .val, .donut-center-val { letter-spacing: -.02em; }
+
+/* inputs: hairline + azure focus ring */
+.sheet input, .sheet select, .sheet textarea, .t-search {
+  border-color: var(--hairline-strong) !important;
+}
+.sheet input:focus, .sheet select:focus, .sheet textarea:focus, .t-search:focus {
+  outline: none;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
