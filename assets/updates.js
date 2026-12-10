@@ -7,7 +7,6 @@
 
   const info = () => { try { return JSON.parse(app.appInfo()); } catch { return {}; } };
   const short = (sha) => (sha || "").slice(0, 7) || "—";
-  const card = (o) => window.plnrNotify?.show(o);
 
   function setRow(text, state = "") {
     const v = document.getElementById("settingsUpdateVal");
@@ -33,14 +32,10 @@
     if (e.detail?.event !== "updateStatus") return;
     const [status] = String(e.detail.value || "").split(":");
     if (status === "checking") return setRow("Checking…", "busy");
-    if (status === "uptodate") { setRow(idleText()); card({ title: "You're up to date", body: "", tone: "good" }); return; }
-    if (status === "updated") {
-      ready = true;
-      setRow("Update ready · tap to load", "ready");
-      card({ title: "Update downloaded", body: "Tap here or in Settings to load it.", tone: "good", onTap: () => app.reloadApp() });
-      return;
-    }
-    if (status === "failed") { setRow(idleText()); card({ title: "Couldn't check for updates", body: "Check your internet connection and try again.", tone: "warn" }); return; }
+    // Updates apply by themselves (the app reloads quietly when nothing is open), so no cards here.
+    if (status === "uptodate") { setRow("Up to date ✓"); setTimeout(() => setRow(idleText()), 2500); return; }
+    if (status === "updated") { ready = true; setRow("Updating…", "busy"); return; }
+    if (status === "failed") { setRow("Couldn't check · tap to retry"); return; }
     if (status === "disabled") setRow("Off in this build");
   });
 

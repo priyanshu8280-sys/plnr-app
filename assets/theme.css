@@ -135,3 +135,6 @@
 @media (prefers-reduced-motion: reduce) {
   .plnr-splash { display: none; }
 }
+
+/* silent update reload: no opening animation */
+:root.no-splash .plnr-splash { display: none !important; }

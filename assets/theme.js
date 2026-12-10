@@ -152,6 +152,12 @@
     if (look.mode === "auto") setDark(sysDark.matches);
   });
 
+  // After a silent update the app reloads with ?updated: skip the opening animation so the switch is seamless.
+  if (new URLSearchParams(location.search).has("updated")) {
+    document.getElementById("plnrSplash")?.remove();
+    try { history.replaceState(history.state, "", location.pathname + location.hash); } catch {}
+  }
+
   // Keep the splash up long enough to enjoy, then reveal the app.
   const shownAt = performance.now();
   const MIN_MS = 1850; // long enough for the progress line to fill

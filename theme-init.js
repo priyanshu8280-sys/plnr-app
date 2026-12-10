@@ -19,6 +19,7 @@
   }
   const root = document.documentElement;
   if (window.PlnrAndroid) root.classList.add("in-app");
+  if (/[?&]updated/.test(location.search)) root.classList.add("no-splash"); // silent update reload
   root.dataset.theme = theme;
   root.dataset.accent = look.accent || "azure";
   root.style.colorScheme = theme;
