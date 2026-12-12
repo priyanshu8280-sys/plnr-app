@@ -1,5 +1,5 @@
 ﻿const CACHE_PREFIX = "plnr-local-shell";
-const CACHE_VERSION = "v22";
+const CACHE_VERSION = "v23";
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   "./",
@@ -17,6 +17,7 @@ const CORE_ASSETS = [
   "./assets/fonts/fonts.css",
   "./assets/perf.css",
   "./assets/updates.js",
+  "./assets/payments.js",
   "./icons/plnr-192.png",
   "./icons/plnr-512.png",
   "./icons/plnr-maskable-512.png",

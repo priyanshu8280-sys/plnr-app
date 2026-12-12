@@ -1,0 +1,152 @@
+// Auto-track payments (Android app only): payments read from UPI / bank app notifications are added
+// to the budget automatically, with date, time, who and which app. Everything stays on this phone.
+(() => {
+  const app = window.PlnrAndroid && typeof window.PlnrAndroid.paymentsStatus === "function" ? window.PlnrAndroid : null;
+  if (!app) return;
+
+  const status = () => { try { return JSON.parse(app.paymentsStatus()); } catch { return { on: false, access: false }; } };
+  const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const card = (o) => window.plnrNotify?.show(o);
+  const pad = (n) => String(n).padStart(2, "0");
+
+  // Guess a category from who was paid; only categories that exist in your list are used.
+  const RULES = {
+    expense: [
+      ["Food", /zomato|swiggy|domino|pizza|kfc|mcdonald|burger|cafe|café|chai|tea|restaurant|dhaba|bakery|biryani|food|eats|starbucks|haldiram|blinkit|zepto|instamart|bigbasket|grocer|kirana|dmart|milk/i],
+      ["Shopping", /amazon|flipkart|myntra|ajio|meesho|nykaa|tata ?cliq|croma|reliance|decathlon|ikea|store|mart|shop|fashion|lenskart/i],
+      ["Bills", /jio|airtel|\bvi\b|vodafone|bsnl|electric|bescom|tneb|msedcl|power|gas|water|recharge|dth|tata ?play|bill|insurance|lic\b/i],
+      ["Internet", /broadband|fibernet|fiber|internet|wifi|wi-fi|act\b|hathway|excitel/i],
+      ["Rent", /\brent\b|landlord|\bpg\b|hostel|nobroker|housing|society|maintenance/i],
+    ],
+    income: [
+      ["Salary", /salary|payroll|wages|stipend/i],
+      ["Business", /business|client|invoice|order|sale/i],
+    ],
+  };
+  function guessCategory(kind, party) {
+    const cats = window.plnrCategories?.(kind) || [];
+    for (const [name, re] of RULES[kind] || []) if (re.test(party || "") && cats.includes(name)) return name;
+    return "";
+  }
+
+  function collect() {
+    if (typeof window.plnrAddTx !== "function") return;
+    const s = status();
+    if (!s.on) return;
+    let list = [];
+    try { list = JSON.parse(app.takePayments() || "[]"); } catch { list = []; }
+    if (!list.length) return;
+    const entries = list.map((p) => {
+      const d = new Date(p.time || Date.now());
+      const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+      const who = p.party || (p.kind === "income" ? "Money received" : "UPI payment");
+      return {
+        kind: p.kind === "income" ? "income" : "expense",
+        amount: p.amount,
+        date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+        desc: `${who} · ${time} · ${p.app || "UPI"}${p.ref ? " · Ref " + p.ref : ""}`,
+        category: guessCategory(p.kind === "income" ? "income" : "expense", p.party),
+      };
+    });
+    const added = window.plnrAddTx(entries);
+    if (!added) return;
+    if (added === 1) {
+      const p = list[0];
+      card({
+        title: p.kind === "income" ? `${rupees(p.amount)} received${p.party ? " from " + p.party : ""}` : `${rupees(p.amount)} paid${p.party ? " to " + p.party : ""}`,
+        body: `Added automatically · ${p.app || "UPI"}`,
+        tone: "good",
+      });
+    } else {
+      const spent = list.filter((p) => p.kind !== "income").reduce((a, p) => a + p.amount, 0);
+      const got = list.filter((p) => p.kind === "income").reduce((a, p) => a + p.amount, 0);
+      card({ title: `${added} payments added`, body: [spent ? `${rupees(spent)} spent` : "", got ? `${rupees(got)} received` : ""].filter(Boolean).join(" · "), tone: "good" });
+    }
+  }
+
+  /* ── Settings row ───────────────────────────────────── */
+  function label() {
+    const s = status();
+    if (!s.access) return s.on ? "Allow access ›" : "Off";
+    return s.on ? "On" : "Off";
+  }
+  function refreshRow() {
+    const v = document.getElementById("settingsPayVal");
+    if (v) v.textContent = label();
+  }
+
+  let waitingForAccess = false;
+  function explainAccess() {
+    document.getElementById("payOverlay")?.remove();
+    const o = document.createElement("div");
+    o.id = "payOverlay";
+    o.className = "nm-overlay";
+    o.innerHTML = `
+      <div class="nm-card pay-card" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+        <div class="nm-badge" aria-hidden="true" style="animation:none">₹</div>
+        <h2 id="payTitle" class="nm-title">Auto-track payments</h2>
+        <p class="nm-sub">plnr. reads payment notifications from Google Pay, PhonePe, Paytm, BHIM and bank apps, and adds them with date and time. It reads nothing else, and nothing leaves your phone.</p>
+        <ol class="pay-steps">
+          <li>Tap <b>Open settings</b></li>
+          <li>Find <b>plnr.</b> and turn it on, then tap <b>Allow</b></li>
+          <li>Come back to plnr.</li>
+        </ol>
+        <p class="pay-note">Switch greyed out? Open <b>Settings → Apps → plnr.</b>, tap <b>⋮</b> (top right) → <b>Allow restricted settings</b>, then try again.</p>
+        <button class="nm-save" type="button" id="payOpen">Open settings</button>
+        <button class="nm-skip" type="button" id="payLater">Not now</button>
+      </div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
+    o.querySelector("#payOpen").addEventListener("click", () => {
+      app.setAutoTrack(true);
+      waitingForAccess = true;
+      close();
+      app.openPaymentsAccess();
+    });
+    o.querySelector("#payLater").addEventListener("click", close);
+    o.addEventListener("click", (e) => { if (e.target === o) close(); });
+  }
+
+  function onTap() {
+    const s = status();
+    if (!s.access) { explainAccess(); return; }
+    app.setAutoTrack(!s.on);
+    refreshRow();
+    card(!s.on
+      ? { title: "Auto-track is on", body: "UPI payments will be added automatically.", tone: "good" }
+      : { title: "Auto-track is off", body: "Payments won't be added automatically.", tone: "info" });
+  }
+
+  function addRow() {
+    const anchor = document.getElementById("settingsCats");
+    if (!anchor || document.getElementById("settingsPay")) return;
+    const row = document.createElement("div");
+    row.className = "settings-item";
+    row.id = "settingsPay";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.innerHTML = `<span class="si-label">Auto-track payments</span><span class="si-arrow"><span id="settingsPayVal" class="si-sub"></span> ›</span>`;
+    anchor.parentNode.insertBefore(row, anchor);
+    row.addEventListener("click", onTap);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTap(); } });
+    refreshRow();
+  }
+
+  // Coming back from Android settings: confirm access, then start.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    refreshRow();
+    if (waitingForAccess) {
+      waitingForAccess = false;
+      const s = status();
+      card(s.access
+        ? { title: "Auto-track is on", body: "New UPI payments will appear here automatically.", tone: "good" }
+        : { title: "Access not allowed yet", body: "Turn on plnr. in Notification access to start.", tone: "warn" });
+    }
+    collect();
+  });
+  window.addEventListener("plnr-android", (e) => { if (e.detail?.event === "payments") setTimeout(collect, 300); });
+  document.addEventListener("click", (e) => { if (e.target.closest?.("#settingsBtn")) setTimeout(refreshRow, 50); });
+  document.addEventListener("DOMContentLoaded", () => { addRow(); setTimeout(collect, 1200); });
+})();
