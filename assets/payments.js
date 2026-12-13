@@ -31,6 +31,8 @@
     return "";
   }
 
+  function bankLabel(p) { return p.bank ? p.bank + (p.acct ? " ••" + String(p.acct).slice(-4) : "") : ""; }
+
   function collect() {
     if (typeof window.plnrAddTx !== "function") return;
     const s = status();
@@ -41,13 +43,19 @@
     const entries = list.map((p) => {
       const d = new Date(p.time || Date.now());
       const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-      const who = p.party || (p.kind === "income" ? "Money received" : "UPI payment");
+      const inc = p.kind === "income";
+      const who = p.party || (inc ? "Money received" : "UPI payment");
+      const bank = bankLabel(p);
+      const via = [bank, p.app && p.app !== "Bank SMS" ? p.app : ""].filter(Boolean).join(" · ") || "UPI";
+      // Money received is one-time income (unless it looks like salary / business); payments keep their guessed category.
+      const guessed = guessCategory(inc ? "income" : "expense", p.party);
       return {
-        kind: p.kind === "income" ? "income" : "expense",
+        kind: inc ? "income" : "expense",
         amount: p.amount,
         date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-        desc: `${who} · ${time} · ${p.app || "UPI"}${p.ref ? " · Ref " + p.ref : ""}`,
-        category: guessCategory(p.kind === "income" ? "income" : "expense", p.party),
+        desc: `${inc ? "From" : "To"} ${who} · ${time} · ${inc ? "into" : "from"} ${via}${p.ref ? " · Ref " + p.ref : ""}`,
+        category: inc ? (guessed || "One-time") : guessed,
+        addCategory: inc && !guessed,
       };
     });
     const added = window.plnrAddTx(entries);
@@ -56,7 +64,9 @@
       const p = list[0];
       card({
         title: p.kind === "income" ? `${rupees(p.amount)} received${p.party ? " from " + p.party : ""}` : `${rupees(p.amount)} paid${p.party ? " to " + p.party : ""}`,
-        body: `Added automatically · ${p.app || "UPI"}`,
+        body: p.kind === "income"
+          ? `Added to Monthly Income · one-time${bankLabel(p) ? " · into " + bankLabel(p) : ""}`
+          : `Added to Monthly Expenses${bankLabel(p) ? " · from " + bankLabel(p) : ""}`,
         tone: "good",
       });
     } else {
