@@ -1,0 +1,39 @@
+/* Category page + transaction card */
+html.cp-lock,html.cp-lock body{overflow:hidden}
+.cp-page{position:fixed;inset:0;z-index:900;background:var(--bg);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .32s cubic-bezier(.2,.8,.2,1);padding-top:env(safe-area-inset-top,0)}
+.cp-page.open{transform:none}
+.cp-page.closing{transform:translateX(100%)}
+.cp-head{display:flex;align-items:center;gap:10px;padding:14px 16px 6px}
+.cp-back{width:40px;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:24px;line-height:1}
+.cp-kicker{font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.cp-title{margin:0;font-size:1.5rem;color:var(--text)}
+.cp-hero{padding:10px 20px 14px;border-bottom:1px solid var(--border-subtle)}
+.cp-total{font-size:2rem;font-weight:700;color:var(--text)}
+.cp-count{font-size:.8rem;color:var(--text-3);margin-top:2px}
+.cp-chips{display:flex;gap:8px;margin-top:12px}
+.cp-chip{border:1px solid var(--border);background:transparent;color:var(--text-2);padding:6px 14px;border-radius:999px;font:inherit;font-size:.8rem}
+.cp-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.cp-list{list-style:none;margin:0;padding:4px 12px calc(24px + env(safe-area-inset-bottom,0));overflow:auto;flex:1;overscroll-behavior:contain}
+.cp-day{font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);padding:14px 8px 6px}
+.cp-row{width:100%;display:grid;grid-template-columns:38px 1fr auto;gap:12px;align-items:center;padding:11px 8px;border:0;border-bottom:1px solid var(--border-subtle);background:transparent;color:inherit;font:inherit;text-align:left}
+.cp-row:active{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.cp-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:700;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-2)}
+.cp-ico.income{background:#22c55e22;color:#22c55e}
+.cp-mid{min-width:0;display:grid;gap:2px}
+.cp-name{font-size:.92rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-sub{font-size:.74rem;color:var(--text-3)}
+.cp-amt{font-weight:700;white-space:nowrap;color:var(--text)}
+.cp-amt.income{color:#22c55e}
+.cp-empty{padding:40px 10px;text-align:center;color:var(--text-3)}
+#cpCard{z-index:950}
+.cp-card{text-align:left;width:min(440px,92vw)}
+.cp-card-ico{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-size:20px;font-weight:700;margin:0 auto;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-2)}
+.cp-card-ico.income{background:#22c55e22;color:#22c55e}
+.cp-card-amt{text-align:center;font-size:2rem;font-weight:700;margin-top:10px;color:var(--text)}
+.cp-card-amt.income{color:#22c55e}
+.cp-card-sub{text-align:center;color:var(--text-3);font-size:.85rem;margin-bottom:14px}
+.cp-dl{margin:0 0 14px;display:grid;border-top:1px solid var(--border-subtle)}
+.cp-dl div{display:flex;justify-content:space-between;gap:14px;padding:10px 2px;border-bottom:1px solid var(--border-subtle)}
+.cp-dl dt{color:var(--text-3);font-size:.8rem}
+.cp-dl dd{margin:0;color:var(--text);font-size:.85rem;text-align:right;word-break:break-word}
+.cp-copy{display:block;margin:0 auto 10px;border:1px solid var(--border);background:transparent;color:var(--text-2);padding:7px 14px;border-radius:999px;font:inherit;font-size:.8rem}
