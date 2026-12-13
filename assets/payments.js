@@ -3,6 +3,8 @@
 (() => {
   const app = window.PlnrAndroid && typeof window.PlnrAndroid.paymentsStatus === "function" ? window.PlnrAndroid : null;
   if (!app) return;
+  // The standard APK doesn't include Auto-track (Google blocks notification access in sideloaded apps); hide it there.
+  try { if (JSON.parse(app.paymentsStatus()).supported === false) return; } catch {}
 
   const status = () => { try { return JSON.parse(app.paymentsStatus()); } catch { return { on: false, access: false }; } };
   const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
