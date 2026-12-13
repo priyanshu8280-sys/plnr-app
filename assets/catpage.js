@@ -123,18 +123,24 @@
     const canEdit = state && t.ym === state.ym && typeof window.plnrEditTx === "function";
     o.innerHTML = `
       <div class="nm-card cp-card" role="dialog" aria-modal="true" aria-label="Transaction details">
-        <div class="cp-card-ico ${t.kind}">${inc ? "↓" : "↑"}</div>
-        <div class="cp-card-amt ${t.kind}">${inc ? "+" : "−"}${rupees(t.amount)}</div>
-        <div class="cp-card-sub">${inc ? "Received" : "Paid"}${d.name ? (inc ? " from " : " to ") + esc(d.name) : ""}</div>
-        <dl class="cp-dl">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-        ${al?.ref ? `<button type="button" class="cp-copy">Copy UPI ref</button>` : ""}
-        ${canEdit ? `<button type="button" class="nm-save cp-edit">Edit</button>` : ""}
-        <button type="button" class="nm-skip cp-close">Close</button>
+        <div class="cp-card-top">
+          <div class="cp-card-ico ${t.kind}">${inc ? "↓" : "↑"}</div>
+          <div class="cp-card-head">
+            <div class="cp-card-amt ${t.kind}">${inc ? "+" : "−"}${rupees(t.amount)}</div>
+            <div class="cp-card-sub">${inc ? "Received" : "Paid"}${d.name ? (inc ? " from " : " to ") + esc(d.name) : ""}</div>
+          </div>
+          <button type="button" class="cp-x" aria-label="Close">✕</button>
+        </div>
+        <dl class="cp-dl">${rows.filter(([k]) => k !== (inc ? "From" : "Paid to")).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        <div class="cp-actions">
+          ${al?.ref ? `<button type="button" class="cp-btn cp-copy">Copy UPI ref</button>` : ""}
+          ${canEdit ? `<button type="button" class="cp-btn primary cp-edit">Edit</button>` : ""}
+        </div>
       </div>`;
     document.body.appendChild(o);
     requestAnimationFrame(() => o.classList.add("open"));
     const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
-    o.querySelector(".cp-close").addEventListener("click", close);
+    o.querySelector(".cp-x").addEventListener("click", close);
     o.addEventListener("click", (e) => { if (e.target === o) close(); });
     o.querySelector(".cp-copy")?.addEventListener("click", (e) => {
       navigator.clipboard?.writeText(al.ref).then(() => { e.target.textContent = "Copied ✓"; }).catch(() => {});

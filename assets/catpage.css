@@ -25,15 +25,24 @@ html.cp-lock,html.cp-lock body{overflow:hidden}
 .cp-amt{font-weight:700;white-space:nowrap;color:var(--text)}
 .cp-amt.income{color:#22c55e}
 .cp-empty{padding:40px 10px;text-align:center;color:var(--text-3)}
-#cpCard{z-index:950}
-.cp-card{text-align:left;width:min(440px,92vw)}
-.cp-card-ico{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-size:20px;font-weight:700;margin:0 auto;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-2)}
+#cpCard{z-index:950;align-items:center;padding:16px}
+#cpCard .cp-card{width:min(360px,100%);max-height:min(560px,82vh);overflow:auto;display:block;text-align:left;padding:16px 16px 14px;border-radius:22px}
+.cp-card-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.cp-card-ico{flex:none;width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:17px;font-weight:700;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-2)}
 .cp-card-ico.income{background:#22c55e22;color:#22c55e}
-.cp-card-amt{text-align:center;font-size:2rem;font-weight:700;margin-top:10px;color:var(--text)}
+.cp-card-head{min-width:0;flex:1}
+.cp-card-amt{font-size:1.45rem;font-weight:700;line-height:1.15;color:var(--text)}
 .cp-card-amt.income{color:#22c55e}
-.cp-card-sub{text-align:center;color:var(--text-3);font-size:.85rem;margin-bottom:14px}
-.cp-dl{margin:0 0 14px;display:grid;border-top:1px solid var(--border-subtle)}
-.cp-dl div{display:flex;justify-content:space-between;gap:14px;padding:10px 2px;border-bottom:1px solid var(--border-subtle)}
-.cp-dl dt{color:var(--text-3);font-size:.8rem}
-.cp-dl dd{margin:0;color:var(--text);font-size:.85rem;text-align:right;word-break:break-word}
-.cp-copy{display:block;margin:0 auto 10px;border:1px solid var(--border);background:transparent;color:var(--text-2);padding:7px 14px;border-radius:999px;font:inherit;font-size:.8rem}
+.cp-card-sub{color:var(--text-3);font-size:.8rem;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-x{flex:none;align-self:flex-start;border:0;background:transparent;color:var(--text-3);font-size:15px;padding:4px 6px;border-radius:8px}
+.cp-dl{margin:0;display:grid;border-top:1px solid var(--border-subtle)}
+.cp-dl div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 2px;border-bottom:1px solid var(--border-subtle)}
+.cp-dl dt{flex:none;color:var(--text-3);font-size:.76rem}
+.cp-dl dd{margin:0;min-width:0;color:var(--text);font-size:.8rem;text-align:right;word-break:break-word}
+.cp-actions{display:flex;gap:8px;margin-top:12px}
+.cp-actions:empty{display:none}
+.cp-btn{flex:1;padding:10px 12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text-2);font:600 .8rem Geist,system-ui,sans-serif}
+.cp-btn.primary{border:0;background:var(--accent);color:#fff}
+#cpCard .cp-card-top,#cpCard .cp-dl,#cpCard .cp-actions{width:100%}
+#cpCard .cp-card-top{justify-content:flex-start}
+.cp-btn{white-space:nowrap}
