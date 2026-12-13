@@ -42,18 +42,15 @@
     if (!list.length) return;
     const entries = list.map((p) => {
       const d = new Date(p.time || Date.now());
-      const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
       const inc = p.kind === "income";
-      const who = p.party || (inc ? "Money received" : "UPI payment");
-      const bank = bankLabel(p);
-      const via = [bank, p.app && p.app !== "Bank SMS" ? p.app : ""].filter(Boolean).join(" · ") || "UPI";
       // Money received is one-time income (unless it looks like salary / business); payments keep their guessed category.
       const guessed = guessCategory(inc ? "income" : "expense", p.party);
       return {
         kind: inc ? "income" : "expense",
         amount: p.amount,
         date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-        desc: `${inc ? "From" : "To"} ${who} · ${time} · ${inc ? "into" : "from"} ${via}${p.ref ? " · Ref " + p.ref : ""}`,
+        // Format asked for: UPI~BANK NAME--- who I paid / who paid me
+        desc: `UPI~${p.bank || (p.app && p.app !== "Bank SMS" ? p.app : "Bank")}--- ${p.party || (inc ? "Unknown sender" : "Unknown")}`,
         category: inc ? (guessed || "One-time") : guessed,
         addCategory: inc && !guessed,
       };
