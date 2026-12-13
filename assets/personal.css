@@ -370,3 +370,6 @@ body:has(#fabMenu.open) #fab::after { animation: none; opacity: 0; }
 .pay-log-text{font-size:.8rem;opacity:.85;margin-top:3px;word-break:break-word}
 .pay-log-when{font-size:.72rem;opacity:.55;margin-top:3px}
 .pay-log-empty{font-size:.85rem;opacity:.7;padding:8px 0}
+.pay-sms{display:grid;gap:6px;text-align:left;margin:12px 0 4px;padding:12px;border-radius:14px;background:color-mix(in srgb,var(--accent,#8b5cf6) 14%,transparent);font-size:.82rem}
+.pay-sms span{opacity:.85;line-height:1.4}
+.pay-sms button{justify-self:start;margin-top:4px;padding:8px 14px;border:0;border-radius:999px;background:var(--accent,#8b5cf6);color:#fff;font:inherit;font-weight:600}

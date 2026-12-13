@@ -123,7 +123,10 @@
       const when = d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
       const good = /^added/.test(r.result);
       return `<li class="pay-log-item"><div class="pay-log-top"><b>${esc(r.app)}</b><span class="${good ? "ok" : "no"}">${esc(r.result)}</span></div><div class="pay-log-text">${esc(r.text)}</div><div class="pay-log-when">${when}</div></li>`;
-    }).join("") : '<li class="pay-log-empty">No payment notifications seen yet. Make a UPI payment and come back.</li>';
+    }).join("") : '<li class="pay-log-empty">No payments seen yet. Make a UPI payment and come back.</li>';
+    const smsBox = (app.requestSms && !s.sms)
+      ? `<div class="pay-sms"><b>Bank SMS</b><span>Some phones hide bank SMS from plnr. Allow SMS so plnr can read your bank's debit/credit alerts. Only payment messages are used; every other SMS is ignored.</span><button type="button" id="paySms">Allow bank SMS</button></div>`
+      : "";
     const o = document.createElement("div");
     o.id = "payOverlay";
     o.className = "nm-overlay";
@@ -131,7 +134,8 @@
       <div class="nm-card pay-card" role="dialog" aria-modal="true" aria-labelledby="payTitle">
         <h2 id="payTitle" class="nm-title">Auto-track payments</h2>
         <p class="nm-sub">${s.on ? "On — payments from your UPI and bank apps are added automatically." : "Off — payments aren't being added."}</p>
-        <h3 class="pay-log-h">Recent payment alerts</h3>
+        ${smsBox}
+        <h3 class="pay-log-h">Recent payments</h3>
         <ul class="pay-log">${rows}</ul>
         <button class="nm-save" type="button" id="payToggle">${s.on ? "Turn off" : "Turn on"}</button>
         <button class="nm-skip" type="button" id="payClose">Close</button>
@@ -148,6 +152,7 @@
         : { title: "Auto-track is off", body: "Payments won't be added automatically.", tone: "info" });
     });
     o.querySelector("#payClose").addEventListener("click", close);
+    o.querySelector("#paySms")?.addEventListener("click", () => { close(); app.requestSms(); });
     o.addEventListener("click", (e) => { if (e.target === o) close(); });
   }
 
@@ -171,6 +176,13 @@
     row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTap(); } });
     refreshRow();
   }
+
+  window.addEventListener("plnr-android", (e) => {
+    if (e.detail?.event !== "smsPermission") return;
+    card(e.detail.value === "granted"
+      ? { title: "Bank SMS allowed", body: "Payment SMS from your bank will be added automatically.", tone: "good" }
+      : { title: "SMS not allowed", body: "plnr. can only use payment app notifications.", tone: "warn" });
+  });
 
   // Coming back from Android settings: confirm access, then start.
   document.addEventListener("visibilitychange", () => {
