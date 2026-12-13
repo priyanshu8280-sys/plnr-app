@@ -1,0 +1,295 @@
+/* plnr. Google sign-in + sync.
+   Your data is kept as ONE private file (plnr-data.json) in your own Google Drive's hidden app folder
+   (scope drive.appdata: plnr. can't see any other Drive file). Sign in with the same Gmail on another
+   phone or on the web link and the same data shows up. Free: no server, no billing. */
+(() => {
+  const CLIENT_ID = "463096617808-2i6hr6u6mim3iodlt7f24rtuc15k1t73.apps.googleusercontent.com"; // Web client (public id)
+  const SCOPE = "openid email profile https://www.googleapis.com/auth/drive.appdata";
+  const FILE = "plnr-data.json";
+  const SYNC_KEYS = ["plnr-v5", "plnr-tasks-v1", "plnr-profile-v1", "plnr-alerts-v1"];
+  const META = "plnr-sync-v1";            // {email, name, fileId, syncedAt, changedAt}
+  const app = window.PlnrAndroid && typeof window.PlnrAndroid.googleAuth === "function" ? window.PlnrAndroid : null;
+  const card = (o) => window.plnrNotify?.show(o);
+
+  const meta = () => { try { return JSON.parse(localStorage.getItem(META) || "{}"); } catch { return {}; } };
+  const setMeta = (m) => origSet.call(localStorage, META, JSON.stringify({ ...meta(), ...m }));
+
+  /* ── Notice local changes (any plnr data key written) ── */
+  const origSet = Storage.prototype.setItem;
+  let applying = false, pushTimer = 0;
+  Storage.prototype.setItem = function (k, v) {
+    const before = this === localStorage && SYNC_KEYS.includes(k) ? localStorage.getItem(k) : null;
+    origSet.call(this, k, v);
+    if (this === localStorage && SYNC_KEYS.includes(k) && !applying && before !== String(v)) {
+      setMeta({ changedAt: Date.now() });
+      if (meta().email) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync("push"), 4000); }
+    }
+  };
+
+  /* ── Access token ── */
+  let token = "", tokenAt = 0, waiters = [];
+  const fresh = () => token && Date.now() - tokenAt < 50 * 60 * 1000;
+  function settle(ok, val) { const w = waiters; waiters = []; w.forEach((f) => f(ok, val)); }
+
+  if (app) {
+    window.addEventListener("plnr-android", (e) => {
+      if (e.detail?.event !== "googleToken") return;
+      const v = String(e.detail.value || "");
+      if (v.startsWith("ok:")) { token = v.slice(3); tokenAt = Date.now(); settle(true, token); }
+      else settle(false, v.slice(4) || "failed");
+    });
+  }
+
+  let gisClient = null;
+  function loadGis() {
+    return new Promise((res, rej) => {
+      if (window.google?.accounts?.oauth2) return res();
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+      s.onload = () => res(); s.onerror = () => rej(new Error("network"));
+      document.head.appendChild(s);
+    });
+  }
+
+  /** interactive: may show Google's screens. Returns a token or throws. */
+  function getToken(interactive) {
+    if (fresh()) return Promise.resolve(token);
+    return new Promise((resolve, reject) => {
+      waiters.push((ok, v) => ok ? resolve(v) : reject(new Error(v)));
+      if (waiters.length > 1) return;
+      if (app) { app.googleAuth(!!interactive); return; }
+      if (!interactive) { settle(false, "signin-needed"); return; }   // web: Google needs a tap to show its window
+      loadGis().then(() => {
+        gisClient = gisClient || google.accounts.oauth2.initTokenClient({
+          client_id: CLIENT_ID, scope: SCOPE,
+          callback: (r) => { if (r?.access_token) { token = r.access_token; tokenAt = Date.now(); settle(true, token); } else settle(false, r?.error || "failed"); },
+          error_callback: (e) => settle(false, e?.type === "popup_closed" ? "cancelled" : (e?.type || "failed")),
+        });
+        gisClient.requestAccessToken({ prompt: meta().email ? "" : "select_account", login_hint: meta().email || undefined });
+      }).catch(() => settle(false, "network"));
+    });
+  }
+
+  /* ── Drive app folder ── */
+  async function api(url, opts = {}) {
+    const t = await getToken(false).catch(() => null) || await getToken(opts.interactive);
+    const r = await fetch(url, { ...opts, headers: { Authorization: "Bearer " + t, ...(opts.headers || {}) } });
+    if (r.status === 401) { token = ""; throw new Error("expired"); }
+    if (!r.ok) throw new Error("drive-" + r.status);
+    return r;
+  }
+  async function findFile() {
+    const q = encodeURIComponent(`name='${FILE}'`);
+    const r = await api(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&pageSize=5`);
+    const j = await r.json();
+    return j.files?.[0]?.id || "";
+  }
+  async function readRemote(id) {
+    const r = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
+    return r.json();
+  }
+  async function writeRemote(id, body) {
+    const json = JSON.stringify(body);
+    if (id) {
+      await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: json });
+      return id;
+    }
+    const b = "plnr" + Math.random().toString(36).slice(2);
+    const multipart = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: FILE, parents: ["appDataFolder"] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${json}\r\n--${b}--`;
+    const r = await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + b }, body: multipart });
+    return (await r.json()).id;
+  }
+
+  /* ── Snapshot / merge ── */
+  function snapshot() {
+    const data = {};
+    for (const k of SYNC_KEYS) { const v = localStorage.getItem(k); if (v != null) data[k] = v; }
+    return { app: "plnr", v: 1, updatedAt: meta().changedAt || Date.now(), data };
+  }
+  const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+  const byId = (a, b) => { const m = new Map(); for (const x of [...(a || []), ...(b || [])]) if (x && x.id != null) m.set(x.id, { ...m.get(x.id), ...x }); return [...m.values()]; };
+  const uniq = (a, b) => [...new Set([...(a || []), ...(b || [])])];
+
+  /** Both sides changed: keep everything from both (newer side wins on the same entry). */
+  function merge(localData, remoteData, localNewer) {
+    const [older, newer] = localNewer ? [remoteData, localData] : [localData, remoteData];
+    const out = { ...older, ...newer };
+    const o5 = parse(older["plnr-v5"], null), n5 = parse(newer["plnr-v5"], null);
+    if (o5 && n5) {
+      const m = { ...o5, ...n5, months: { ...(o5.months || {}) } };
+      for (const [ym, nm] of Object.entries(n5.months || {})) {
+        const om = m.months[ym] || {};
+        m.months[ym] = { ...om, ...nm, incomes: byId(om.incomes, nm.incomes), expenses: byId(om.expenses, nm.expenses) };
+      }
+      for (const k of ["fixedIncomes", "fixedExpenses"]) if (Array.isArray(o5[k]) || Array.isArray(n5[k])) m[k] = byId(o5[k], n5[k]);
+      for (const k of ["incomeCats", "expenseCats"]) if (Array.isArray(o5[k]) || Array.isArray(n5[k])) m[k] = uniq(n5[k], o5[k]);
+      out["plnr-v5"] = JSON.stringify(m);
+    }
+    for (const k of ["plnr-tasks-v1", "plnr-alerts-v1"]) {
+      const a = parse(older[k], null), b = parse(newer[k], null);
+      if (Array.isArray(a) && Array.isArray(b)) out[k] = JSON.stringify(byId(a, b));
+    }
+    return out;
+  }
+
+  function applyData(data) {
+    let changed = false;
+    applying = true;
+    try {
+      for (const k of SYNC_KEYS) {
+        if (data[k] != null && localStorage.getItem(k) !== data[k]) { origSet.call(localStorage, k, data[k]); changed = true; }
+      }
+    } finally { applying = false; }
+    return changed;
+  }
+
+  function reloadSoon() {
+    // Reload quietly so every screen shows the synced data (skips the opening animation).
+    const u = new URL(location.href); u.searchParams.set("updated", "1"); u.hash = "";
+    setTimeout(() => location.replace(u.toString()), 300);
+  }
+
+  /* ── Sync: pull newer data, push local changes ── */
+  let busy = false;
+  async function sync(mode = "both", { interactive = false, first = false } = {}) {
+    const m = meta();
+    if (!m.email || busy) return;
+    busy = true; render("Syncing…");
+    try {
+      let id = m.fileId || await findFile();
+      const localChanged = (m.changedAt || 0) > (m.syncedAt || 0);
+      let remote = null;
+      if (id && mode !== "push") { try { remote = await readRemote(id); } catch (e) { if (/drive-404/.test(e.message)) id = ""; else throw e; } }
+      if (mode === "push" && id && !first) {
+        // quick check that nobody else wrote since our last sync
+        try { remote = await readRemote(id); } catch {}
+      }
+      const remoteNewer = remote && (remote.updatedAt || 0) > (m.syncedAt || 0);
+      let reload = false;
+      if (remote && (first || remoteNewer)) {
+        if (localChanged || first) {
+          const merged = merge(snapshot().data, remote.data || {}, (m.changedAt || 0) >= (remote.updatedAt || 0));
+          reload = applyData(merged);
+          const now = Date.now();
+          id = await writeRemote(id, { app: "plnr", v: 1, updatedAt: now, data: merged });
+          setMeta({ fileId: id, syncedAt: now, changedAt: now });
+        } else {
+          reload = applyData(remote.data || {});
+          setMeta({ fileId: id, syncedAt: remote.updatedAt, changedAt: remote.updatedAt });
+        }
+      } else if (localChanged || !id) {
+        const snap = snapshot(); snap.updatedAt = Date.now();
+        id = await writeRemote(id, snap);
+        setMeta({ fileId: id, syncedAt: snap.updatedAt, changedAt: snap.updatedAt });
+      } else {
+        setMeta({ fileId: id });
+      }
+      busy = false; render();
+      if (reload) reloadSoon();
+      return true;
+    } catch (e) {
+      busy = false;
+      const why = String(e.message || e);
+      render(/signin-needed|expired/.test(why) ? "Tap to sync" : /network/.test(why) ? "Offline · will retry" : "Couldn't sync · tap to retry");
+      if (interactive) card({ title: "Sync didn't finish", body: errorText(why), tone: "warn" });
+      return false;
+    }
+  }
+
+  function errorText(why) {
+    if (/developer-error-10/.test(why)) return "Google sign-in isn't ready for this app yet. Try again in a few minutes.";
+    if (/cancelled/.test(why)) return "Sign-in was cancelled.";
+    if (/network/.test(why)) return "No internet connection. Your data is safe on this phone.";
+    return "Please try again in a moment.";
+  }
+
+  /* ── Sign in / out ── */
+  async function signIn() {
+    if (window.PlnrAndroid && !app) {   // older APK: Google blocks its web sign-in inside apps
+      card({ title: "Update plnr. to sign in", body: "Install the latest plnr. APK, then sign in with Google here.", tone: "warn" });
+      return;
+    }
+    render("Signing in…");
+    try {
+      const t = await getToken(true);
+      const u = await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + t } })).json();
+      if (!u.email) throw new Error("no-email");
+      setMeta({ email: u.email, name: u.name || "", picture: u.picture || "", fileId: "", syncedAt: 0 });
+      const ok = await sync("both", { interactive: true, first: true });
+      if (ok) card({ title: "Signed in · sync is on", body: `Your plnr. data is saved to ${u.email}. Sign in with it on another device to see the same data.`, tone: "good" });
+    } catch (e) {
+      render();
+      const why = String(e.message || e);
+      if (!/cancelled/.test(why)) card({ title: "Couldn't sign in", body: errorText(why), tone: "warn" });
+    }
+  }
+
+  function signOut() {
+    if (!confirm("Sign out of Google? Your data stays on this device; it just stops syncing.")) return;
+    const t = token;
+    origSet.call(localStorage, META, JSON.stringify({}));
+    token = ""; tokenAt = 0;
+    if (t) fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(t), { method: "POST" }).catch(() => {});
+    render();
+    card({ title: "Signed out", body: "Sync is off. Your data is still on this device.", tone: "info" });
+  }
+
+  /* ── Settings row ── */
+  function ago(t) {
+    if (!t) return "";
+    const s = Math.round((Date.now() - t) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  }
+  function render(status) {
+    const v = document.getElementById("settingsGoogleVal");
+    if (!v) return;
+    const m = meta();
+    v.textContent = status || (m.email ? `${m.email} · ${m.syncedAt ? "synced " + ago(m.syncedAt) : "not synced yet"}` : "Sign in to sync");
+  }
+  function onTap() {
+    const m = meta();
+    if (!m.email) return signIn();
+    document.getElementById("gsOverlay")?.remove();
+    const o = document.createElement("div");
+    o.id = "gsOverlay"; o.className = "nm-overlay";
+    o.innerHTML = `<div class="nm-card" role="dialog" aria-modal="true" aria-label="Google account">
+      <div class="nm-badge" aria-hidden="true" style="animation:none">G</div>
+      <h2 class="nm-title">${(m.name || "Google account").replace(/[<>&]/g, "")}</h2>
+      <p class="nm-sub">${m.email.replace(/[<>&]/g, "")}<br>${m.syncedAt ? "Last synced " + ago(m.syncedAt) : "Not synced yet"}</p>
+      <button class="nm-save" type="button" id="gsSync">Sync now</button>
+      <button class="nm-skip" type="button" id="gsOut">Sign out</button>
+      <button class="nm-skip" type="button" id="gsClose">Close</button></div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
+    o.querySelector("#gsSync").onclick = async () => { close(); if (await sync("both", { interactive: true })) card({ title: "Synced ✓", body: "This device and your Google Drive copy match.", tone: "good" }); };
+    o.querySelector("#gsOut").onclick = () => { close(); signOut(); };
+    o.querySelector("#gsClose").onclick = close;
+    o.addEventListener("click", (e) => { if (e.target === o) close(); });
+  }
+  function addRow() {
+    if (document.getElementById("settingsGoogle")) return;
+    const anchor = document.getElementById("settingsClear");
+    if (!anchor) return;
+    const row = document.createElement("div");
+    row.className = "settings-item"; row.id = "settingsGoogle"; row.tabIndex = 0; row.setAttribute("role", "button");
+    row.innerHTML = `<span class="si-label">Google account</span><span class="si-arrow"><span id="settingsGoogleVal" class="si-sub"></span> ›</span>`;
+    const first = anchor.parentNode.querySelector(".settings-item");
+    anchor.parentNode.insertBefore(row, first || anchor);
+    row.addEventListener("click", onTap);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTap(); } });
+    render();
+  }
+
+  window.plnrSync = { signIn, signOut, sync, meta };
+  function init() {
+    addRow();
+    if (meta().email) setTimeout(() => sync("both"), 1500);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && meta().email) sync("both"); });
+  document.addEventListener("click", (e) => { if (e.target.closest?.("#settingsBtn")) setTimeout(() => { if (!busy) render(); }, 50); });
+})();
