@@ -45,14 +45,15 @@
       const inc = p.kind === "income";
       // Money received is one-time income (unless it looks like salary / business); payments keep their guessed category.
       const guessed = guessCategory(inc ? "income" : "expense", p.party);
+      const fallback = inc ? "One-time" : "Other";
       return {
         kind: inc ? "income" : "expense",
         amount: p.amount,
         date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
         // Format asked for: UPI~BANK NAME--- who I paid / who paid me
         desc: `UPI~${p.bank || (p.app && p.app !== "Bank SMS" ? p.app : "Bank")}--- ${p.party || (inc ? "Unknown sender" : "Unknown")}`,
-        category: inc ? (guessed || "One-time") : guessed,
-        addCategory: inc && !guessed,
+        category: guessed || fallback,
+        addCategory: !guessed,
       };
     });
     const added = window.plnrAddTx(entries);

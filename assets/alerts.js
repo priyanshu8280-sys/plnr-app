@@ -143,7 +143,7 @@
     });
   }
 
-  window.plnrAlerts = { add, open, ring };
+  window.plnrAlerts = { add, open, ring, refresh: updateBadge };
   window.plnrOpenAlerts = open;
 
   function init() {
