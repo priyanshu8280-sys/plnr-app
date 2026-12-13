@@ -60,6 +60,7 @@
     });
     const added = window.plnrAddTx(entries);
     if (!added) return;
+    window.plnrAlerts?.add(list);
     if (added === 1) {
       const p = list[0];
       card({

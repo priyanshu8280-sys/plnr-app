@@ -1,0 +1,33 @@
+/* Alerts: bell + sheet */
+.al-btn{position:relative}
+.al-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.al-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#22c55e;color:#04150a;font:700 10px/18px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg);animation:al-pop .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes al-pop{from{transform:scale(.3)}to{transform:scale(1)}}
+.al-card{width:min(560px,94vw);max-height:86vh;display:flex;flex-direction:column;text-align:left;padding-top:18px}
+.al-head{display:flex;align-items:center;justify-content:space-between}
+.al-head .nm-title{margin:0}
+.al-x{border:0;background:transparent;color:var(--text-3);font-size:18px;padding:6px 8px;border-radius:10px}
+.al-sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 12px}
+.al-sum-box{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--text) 5%,transparent);display:grid;gap:4px}
+.al-sum-box span{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--text-3)}
+.al-sum-box b{font-size:1.2rem}
+.al-sum-box.in b{color:#22c55e}
+.al-chips{display:flex;gap:8px;margin-bottom:10px}
+.al-chip{border:1px solid var(--border);background:transparent;color:var(--text-2);padding:6px 14px;border-radius:999px;font:inherit;font-size:.8rem}
+.al-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.al-list{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:120px;overscroll-behavior:contain}
+.al-day{font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);padding:12px 2px 6px}
+.al-item{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;padding:10px 8px;border-radius:12px}
+.al-item.new{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.al-ico{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-weight:700}
+.al-item.in .al-ico{background:#22c55e22;color:#22c55e}
+.al-item.out .al-ico{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-2)}
+.al-title{font-size:.9rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.al-meta{font-size:.74rem;color:var(--text-3);margin-top:2px}
+.al-amt{font-weight:700;font-size:.95rem;white-space:nowrap}
+.al-item.in .al-amt{color:#22c55e}
+.al-empty{padding:28px 6px;text-align:center;color:var(--text-3);font-size:.85rem}
+.al-clear{margin-top:10px;align-self:center;border:0;background:transparent;color:var(--text-3);font:inherit;font-size:.8rem;padding:8px}
+.al-main{min-width:0}
+.al-list{overflow-x:hidden}
+.al-title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}

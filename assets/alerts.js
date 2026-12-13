@@ -1,0 +1,155 @@
+/* plnr. Alerts: every auto-tracked payment (paid / received), newest first, with a cha-ching for money in. */
+(() => {
+  const KEY = "plnr-alerts-v1";
+  const MAX = 300;
+  const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let filter = "all";
+
+  const load = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+  const save = (a) => { try { localStorage.setItem(KEY, JSON.stringify(a.slice(0, MAX))); } catch {} };
+
+  /* ── Sound ── */
+  let audio;
+  function ring() {
+    try {
+      audio = audio || new Audio("./assets/sounds/cha-ching.wav");
+      audio.currentTime = 0;
+      audio.volume = 0.9;
+      audio.play().catch(() => {});
+    } catch {}
+  }
+
+  /* ── Badge on the bell ── */
+  function unread() { return load().filter((a) => !a.read).length; }
+  function updateBadge() {
+    const b = document.getElementById("alertsBadge");
+    if (!b) return;
+    const n = unread();
+    b.textContent = n > 99 ? "99+" : String(n);
+    b.hidden = n === 0;
+  }
+
+  function addButton() {
+    if (document.getElementById("alertsBtn")) return;
+    const anchor = document.getElementById("settingsBtn");
+    if (!anchor) return;
+    const btn = document.createElement("button");
+    btn.className = "icon-btn al-btn";
+    btn.id = "alertsBtn";
+    btn.type = "button";
+    btn.setAttribute("aria-label", "Payment alerts");
+    btn.title = "Payment alerts";
+    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="al-badge" id="alertsBadge" hidden>0</span>`;
+    btn.addEventListener("click", open);
+    anchor.parentNode.insertBefore(btn, anchor);
+    updateBadge();
+  }
+
+  /* ── Called by payments.js for every payment that was added ── */
+  function add(list, { sound = true } = {}) {
+    if (!Array.isArray(list) || !list.length) return;
+    const all = load();
+    const fresh = list.map((p) => ({
+      id: `${p.time || Date.now()}-${p.kind}-${p.amount}`,
+      kind: p.kind === "income" ? "income" : "expense",
+      amount: +p.amount || 0,
+      party: p.party || "",
+      bank: p.bank || "",
+      acct: p.acct ? String(p.acct).slice(-4) : "",
+      app: p.app || "",
+      ref: p.ref || "",
+      time: p.time || Date.now(),
+      read: false,
+    }));
+    const ids = new Set(all.map((a) => a.id));
+    const merged = fresh.filter((f) => !ids.has(f.id)).concat(all).sort((a, b) => b.time - a.time);
+    save(merged);
+    updateBadge();
+    if (sound && fresh.some((f) => f.kind === "income") && document.visibilityState === "visible") ring();
+    if (document.getElementById("alOverlay")) render();
+  }
+
+  /* ── The Alerts sheet ── */
+  function dayLabel(t) {
+    const d = new Date(t), now = new Date();
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return "Today";
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  }
+
+  function render() {
+    const o = document.getElementById("alOverlay");
+    if (!o) return;
+    const all = load();
+    const now = new Date();
+    const thisMonth = all.filter((a) => { const d = new Date(a.time); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+    const got = thisMonth.filter((a) => a.kind === "income").reduce((s, a) => s + a.amount, 0);
+    const paid = thisMonth.filter((a) => a.kind === "expense").reduce((s, a) => s + a.amount, 0);
+    const shown = all.filter((a) => filter === "all" || (filter === "in" ? a.kind === "income" : a.kind === "expense"));
+    let html = "", lastDay = "";
+    for (const a of shown) {
+      const day = dayLabel(a.time);
+      if (day !== lastDay) { html += `<li class="al-day">${esc(day)}</li>`; lastDay = day; }
+      const inc = a.kind === "income";
+      const time = new Date(a.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+      const bank = a.bank ? `${a.bank}${a.acct ? " ••" + a.acct : ""}` : "";
+      const meta = [time, bank ? (inc ? "into " : "from ") + bank : "", a.app && a.app !== "Bank SMS" ? a.app : ""].filter(Boolean).join(" · ");
+      html += `<li class="al-item ${inc ? "in" : "out"}${a.read ? "" : " new"}">
+        <span class="al-ico" aria-hidden="true">${inc ? "↓" : "↑"}</span>
+        <div class="al-main"><div class="al-title">${inc ? "Received" : "Paid"}${a.party ? (inc ? " from " : " to ") + esc(a.party) : ""}</div><div class="al-meta">${esc(meta)}</div></div>
+        <div class="al-amt">${inc ? "+" : "−"}${rupees(a.amount)}</div></li>`;
+    }
+    if (!shown.length) html = `<li class="al-empty">${all.length ? "Nothing here yet." : "When you pay or get paid by UPI, it shows up here."}</li>`;
+    o.querySelector(".al-sum").innerHTML = `
+      <div class="al-sum-box in"><span>Received · ${now.toLocaleDateString("en-IN", { month: "short" })}</span><b>${rupees(got)}</b></div>
+      <div class="al-sum-box out"><span>Paid · ${now.toLocaleDateString("en-IN", { month: "short" })}</span><b>${rupees(paid)}</b></div>`;
+    o.querySelector(".al-list").innerHTML = html;
+    o.querySelectorAll(".al-chip").forEach((c) => c.classList.toggle("on", c.dataset.f === filter));
+  }
+
+  function open() {
+    document.getElementById("alOverlay")?.remove();
+    const o = document.createElement("div");
+    o.id = "alOverlay";
+    o.className = "nm-overlay";
+    o.innerHTML = `
+      <div class="nm-card al-card" role="dialog" aria-modal="true" aria-labelledby="alTitle">
+        <div class="al-head"><h2 id="alTitle" class="nm-title">Alerts</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+        <div class="al-sum"></div>
+        <div class="al-chips" role="tablist">
+          <button type="button" class="al-chip" data-f="all">All</button>
+          <button type="button" class="al-chip" data-f="in">Received</button>
+          <button type="button" class="al-chip" data-f="out">Paid</button>
+        </div>
+        <ul class="al-list"></ul>
+        <button type="button" class="al-clear">Clear alerts</button>
+      </div>`;
+    document.body.appendChild(o);
+    render();
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => {
+      o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320);
+      save(load().map((a) => ({ ...a, read: true }))); updateBadge();
+    };
+    o.querySelector(".al-x").addEventListener("click", close);
+    o.addEventListener("click", (e) => { if (e.target === o) close(); });
+    o.querySelectorAll(".al-chip").forEach((c) => c.addEventListener("click", () => { filter = c.dataset.f; render(); }));
+    o.querySelector(".al-clear").addEventListener("click", () => {
+      if (!load().length) return;
+      if (!confirm("Clear all payment alerts? Your budget entries stay.")) return;
+      save([]); render(); updateBadge();
+    });
+  }
+
+  window.plnrAlerts = { add, open, ring };
+  window.plnrOpenAlerts = open;
+
+  function init() {
+    addButton();
+    if (/view=alerts/.test(location.hash)) setTimeout(open, 600);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  window.addEventListener("storage", (e) => { if (e.key === KEY) updateBadge(); });
+})();
