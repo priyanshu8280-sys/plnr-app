@@ -110,14 +110,51 @@
     o.addEventListener("click", (e) => { if (e.target === o) close(); });
   }
 
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  // Status, on/off switch, and the last payment alerts plnr. saw (so you can see why something was or wasn't added).
+  function showPanel() {
+    document.getElementById("payOverlay")?.remove();
+    const s = status();
+    let list = [];
+    try { list = JSON.parse(app.recentPayments ? app.recentPayments() : "[]"); } catch {}
+    const rows = list.length ? list.map((r) => {
+      const d = new Date(r.time);
+      const when = d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      const good = /^added/.test(r.result);
+      return `<li class="pay-log-item"><div class="pay-log-top"><b>${esc(r.app)}</b><span class="${good ? "ok" : "no"}">${esc(r.result)}</span></div><div class="pay-log-text">${esc(r.text)}</div><div class="pay-log-when">${when}</div></li>`;
+    }).join("") : '<li class="pay-log-empty">No payment notifications seen yet. Make a UPI payment and come back.</li>';
+    const o = document.createElement("div");
+    o.id = "payOverlay";
+    o.className = "nm-overlay";
+    o.innerHTML = `
+      <div class="nm-card pay-card" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+        <h2 id="payTitle" class="nm-title">Auto-track payments</h2>
+        <p class="nm-sub">${s.on ? "On — payments from your UPI and bank apps are added automatically." : "Off — payments aren't being added."}</p>
+        <h3 class="pay-log-h">Recent payment alerts</h3>
+        <ul class="pay-log">${rows}</ul>
+        <button class="nm-save" type="button" id="payToggle">${s.on ? "Turn off" : "Turn on"}</button>
+        <button class="nm-skip" type="button" id="payClose">Close</button>
+      </div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
+    o.querySelector("#payToggle").addEventListener("click", () => {
+      app.setAutoTrack(!s.on);
+      refreshRow();
+      close();
+      card(!s.on
+        ? { title: "Auto-track is on", body: "UPI payments will be added automatically.", tone: "good" }
+        : { title: "Auto-track is off", body: "Payments won't be added automatically.", tone: "info" });
+    });
+    o.querySelector("#payClose").addEventListener("click", close);
+    o.addEventListener("click", (e) => { if (e.target === o) close(); });
+  }
+
   function onTap() {
     const s = status();
     if (!s.access) { explainAccess(); return; }
-    app.setAutoTrack(!s.on);
-    refreshRow();
-    card(!s.on
-      ? { title: "Auto-track is on", body: "UPI payments will be added automatically.", tone: "good" }
-      : { title: "Auto-track is off", body: "Payments won't be added automatically.", tone: "info" });
+    showPanel();
   }
 
   function addRow() {

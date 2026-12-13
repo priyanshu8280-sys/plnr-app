@@ -360,3 +360,13 @@ body:has(#fabMenu.open) #fab::after { animation: none; opacity: 0; }
 .pay-steps { margin: 2px 0 0; padding-left: 20px; justify-self: stretch; display: grid; gap: 4px; font: 13px/1.45 Geist, system-ui, sans-serif; color: var(--text-2); }
 .pay-steps b, .pay-note b { color: var(--text); }
 .pay-note { margin: 4px 0 2px; padding: 9px 11px; border-radius: 12px; font: 11.5px/1.45 Geist, system-ui, sans-serif; color: var(--text-3); background: color-mix(in srgb, var(--text) 5%, transparent); }
+
+/* Auto-track: recent payment alerts */
+.pay-log-h{margin:14px 0 6px;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;opacity:.7;text-align:left}
+.pay-log{list-style:none;margin:0 0 14px;padding:0;max-height:42vh;overflow:auto;text-align:left;display:grid;gap:8px}
+.pay-log-item{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--text,#fff) 6%,transparent)}
+.pay-log-top{display:flex;justify-content:space-between;gap:8px;font-size:.85rem}
+.pay-log-top .ok{color:#34d399;font-weight:600}.pay-log-top .no{opacity:.65}
+.pay-log-text{font-size:.8rem;opacity:.85;margin-top:3px;word-break:break-word}
+.pay-log-when{font-size:.72rem;opacity:.55;margin-top:3px}
+.pay-log-empty{font-size:.85rem;opacity:.7;padding:8px 0}
