@@ -201,7 +201,7 @@
     for (const t of tasks) {
       if (!t.date) continue;
       (byDay[t.date] ||= []).push(t);
-      if (/^d{2}:d{2}$/.test(t.time || "")) {
+      if (/^\d{2}:\d{2}$/.test(t.time || "")) {
         const when = at(t.date, t.time);
         if (when > Date.now() && when < Date.now() + 14 * 864e5) {
           list.push({ id: `at:${t.id}`, at: when, title: t.text, body: `Scheduled for ${t.time}${t.priority === "high" ? " · Urgent" : ""}`, view: "tasks" });
@@ -221,6 +221,7 @@
         body: items.slice(0, 3).map((t) => (t.time ? `${t.time} · ` : "") + t.text).join("  •  ") + (items.length > 3 ? `  +${items.length - 3} more` : ""),
       });
     }
+    try { list.push(...(window.plnrExtraReminders?.(now) || [])); } catch {}   // EMI / bills, evening check-in, weekly recap
     list.sort((a, b) => a.at - b.at);
     try { android.schedule(JSON.stringify(list.slice(0, 60))); } catch {}
   }

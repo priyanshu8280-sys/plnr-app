@@ -1,0 +1,56 @@
+/* Today card */
+.today-card{padding:16px 18px;border:1px solid var(--border)}
+.td-head{display:flex;justify-content:space-between;align-items:center}
+.td-h{font-size:.78rem;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3)}
+.td-streak{font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,#f97316 16%,transparent);color:#f97316;animation:td-pop .5s cubic-bezier(.2,1.5,.4,1)}
+@keyframes td-pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.td-main{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:10px 0 6px}
+.td-big small,.td-side small{display:block;font-size:.72rem;color:var(--text-3)}
+.td-big b{display:block;font-size:1.7rem;font-weight:700;margin-top:2px}
+.td-side{text-align:right}.td-side b{display:block;font-size:1.05rem;margin-top:2px}.td-side span{font-size:.72rem;color:var(--text-3)}
+.td-row{display:flex;align-items:center;gap:10px;width:100%;padding:10px 4px;border:0;border-top:1px solid var(--border);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.td-row.due{cursor:default}
+.td-ico{width:30px;height:30px;flex:none;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,transparent);font-size:.85rem}
+.td-row.due .td-ico{background:color-mix(in srgb,#f59e0b 16%,transparent)}
+.td-txt{flex:1;min-width:0}.td-txt b{display:block;font-size:.86rem}.td-txt small{display:block;font-size:.74rem;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td-chev{color:var(--text-3)}
+.td-add{width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--accent) 50%,transparent);background:color-mix(in srgb,var(--accent) 7%,transparent);color:var(--accent);font:inherit;font-size:.84rem;cursor:pointer}
+
+/* Swipe an entry */
+.entry{position:relative;transition:transform .25s cubic-bezier(.2,.9,.3,1)}
+.entry-acts{position:absolute;top:0;bottom:0;left:100%;display:flex;width:132px}
+.entry-acts button{flex:1;border:0;font:inherit;font-size:.8rem;font-weight:600;color:#fff;cursor:pointer}
+.entry-acts [data-a=edit]{background:var(--accent)}
+.entry-acts [data-a=del]{background:#ef4444;border-radius:0 12px 12px 0}
+.card-body,#incomeList,#expenseList{overflow-x:hidden}
+
+/* Pull to sync */
+#pullSync{position:fixed;top:8px;left:50%;transform:translate(-50%,0);z-index:60;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:.8rem;color:var(--text-2);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .25s ease}
+#pullSync .ps-dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--accent);border-top-color:transparent}
+#pullSync.ready .ps-dot{background:var(--accent)}
+#pullSync.busy .ps-dot{animation:ps-spin .7s linear infinite;background:transparent}
+@keyframes ps-spin{to{transform:rotate(360deg)}}
+
+/* Quick add chips */
+.qa-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.qa-row .al-chip small{opacity:.6;font-size:.7rem}
+.qa-lbl{font-size:.7rem;color:var(--text-3);letter-spacing:.04em;text-transform:uppercase;margin-right:2px}
+
+/* Smoothness */
+@media (prefers-reduced-motion: no-preference){
+  .view.active{animation:view-in .3s cubic-bezier(.2,.9,.3,1)}
+  @keyframes view-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .card,.today-card,.acc-card{transition:transform .15s ease,box-shadow .2s ease}
+  .add-btn:active,.td-add:active,.acc-card:active,.td-row:active,.nm-save:active,.btn-save:active,.al-chip:active,.tab-item:active,.fab:active{transform:scale(.97)}
+  .entry:active{background:color-mix(in srgb,var(--text) 4%,transparent)}
+}
+
+/* Place Today and Bank accounts in the page grid (they were falling to the end on wide screens) */
+#todayCard{grid-area:today}#accCard{grid-area:accounts}
+:root body .main:has(#todayCard){grid-template-areas:"hero" "today" "accounts" "income" "expenses" "charts" "history"}
+@media (min-width:44rem){
+  :root body .main:has(#todayCard){grid-template-areas:"hero hero" "today accounts" "income expenses" "charts charts" "history history"}
+}
+@media (min-width:66rem){
+  :root body .main:has(#todayCard){grid-template:"hero charts" "today charts" "accounts charts" "income charts" "expenses charts" 1fr "history history" / minmax(0, 5fr) minmax(0, 9fr)}
+}

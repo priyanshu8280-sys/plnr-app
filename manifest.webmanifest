@@ -28,5 +28,29 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Add expense",
+      "short_name": "Expense",
+      "url": "./?add=expense",
+      "icons": [
+        {
+          "src": "./icons/plnr-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Add income",
+      "short_name": "Income",
+      "url": "./?add=income",
+      "icons": [
+        {
+          "src": "./icons/plnr-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }
