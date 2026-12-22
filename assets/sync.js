@@ -48,8 +48,10 @@
       noteDeleted([...idsOf(k, before)].filter((id) => !now.has(id)));
     }
     setMeta({ changedAt: Date.now() });
-    if (meta().email) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync("push"), 4000); }
+    schedulePush();
   }
+  // Push soon after a change (short pause so a burst of saves goes up as one write).
+  function schedulePush(ms = 1200) { if (meta().email) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync("push"), ms); } }
   Storage.prototype.setItem = function (k, v) {
     const watch = this === localStorage && SYNC_KEYS.includes(k) && !applying;
     const before = watch ? localStorage.getItem(k) : null;
@@ -69,7 +71,7 @@
       origClear.call(this);
       if (m) origSet.call(this, META, m);
       noteDeleted(ids); setMeta({ changedAt: Date.now() });
-      if (meta().email) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync("push"), 4000); }
+      schedulePush();
       return;
     }
     origClear.call(this);
@@ -137,6 +139,11 @@
     const j = await r.json();
     return j.files?.[0]?.id || "";
   }
+  /** Tiny request: when did the Drive copy last change? (no download) */
+  async function remoteStamp(id) {
+    const r = await api(`https://www.googleapis.com/drive/v3/files/${id}?fields=modifiedTime`);
+    return (await r.json()).modifiedTime || "";
+  }
   async function readRemote(id) {
     const r = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
     return r.json();
@@ -144,13 +151,16 @@
   async function writeRemote(id, body) {
     const json = JSON.stringify(body);
     if (id) {
-      await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: json });
+      const r = await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=id,modifiedTime`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: json });
+      setMeta({ remoteMod: (await r.json()).modifiedTime || "" });
       return id;
     }
     const b = "plnr" + Math.random().toString(36).slice(2);
     const multipart = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: FILE, parents: ["appDataFolder"] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${json}\r\n--${b}--`;
-    const r = await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + b }, body: multipart });
-    return (await r.json()).id;
+    const r = await api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + b }, body: multipart });
+    const j = await r.json();
+    setMeta({ remoteMod: j.modifiedTime || "" });
+    return j.id;
   }
 
   /* ── Snapshot / merge ── */
@@ -216,20 +226,34 @@
   }
 
   /* ── Sync: pull newer data, push local changes ── */
-  let busy = false;
-  async function sync(mode = "both", { interactive = false, first = false } = {}) {
+  /** The person is typing or has a sheet/dialog open: applying new data now would reload under them
+      (and the app's in-memory copy could then save over it), so wait a moment. */
+  function userBusy() {
+    const a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
+    return !!document.querySelector(".sheet-overlay.open, .confirm-overlay.open, .p-filter-panel.open, .nm-overlay.open");
+  }
+
+  let busy = false, again = "";
+  async function sync(mode = "both", { interactive = false, first = false, poll = false } = {}) {
     const m = meta();
-    if (!m.email || busy) return;
-    busy = true; render("Syncing…");
+    if (!m.email) return;
+    if (busy) { if (mode === "push" || !again) again = mode; return; }   // run once more when the current sync ends
+    busy = true; if (!poll) render("Syncing…");
     try {
       let id = m.fileId || await findFile();
       const localChanged = (m.changedAt || 0) > (m.syncedAt || 0);
       let remote = null;
-      if (id && mode !== "push") { try { remote = await readRemote(id); } catch (e) { if (/drive-404/.test(e.message)) id = ""; else throw e; } }
-      if (mode === "push" && id && !first) {
-        // quick check that nobody else wrote since our last sync
-        try { remote = await readRemote(id); } catch {}
-      }
+      if (id && !first) {
+        // Cheap check first: download only when the Drive copy changed since our last sync.
+        let stamp = "";
+        try { stamp = await remoteStamp(id); } catch (e) { if (/drive-404/.test(e.message)) id = ""; else throw e; }
+        if (id && (!stamp || stamp !== m.remoteMod)) {
+          if (!interactive && userBusy()) { busy = false; render(); return true; }   // pick it up on the next check
+          try { remote = await readRemote(id); } catch (e) { if (/drive-404/.test(e.message)) id = ""; else throw e; }
+          if (remote) setMeta({ remoteMod: stamp });
+        }
+      } else if (id) { try { remote = await readRemote(id); } catch (e) { if (/drive-404/.test(e.message)) id = ""; else throw e; } }
       const remoteNewer = remote && (remote.updatedAt || 0) > (m.syncedAt || 0);
       let reload = false;
       if (remote && (first || remoteNewer)) {
@@ -252,10 +276,12 @@
       }
       busy = false; render();
       if (reload) reloadSoon();
+      else if (again) { const g = again; again = ""; setTimeout(() => sync(g), 0); }
       return true;
     } catch (e) {
-      busy = false;
+      busy = false; again = "";
       const why = String(e.message || e);
+      if (poll && !/signin-needed|expired/.test(why)) { render(); return false; }   // quiet background check
       render(/signin-needed|expired/.test(why) ? "Tap to sync" : /network/.test(why) ? "Offline · will retry" : "Couldn't sync · tap to retry");
       if (interactive) card({ title: "Sync didn't finish", body: errorText(why), tone: "warn" });
       return false;
@@ -376,10 +402,17 @@
   function init() {
     addRow();
     if (!app && meta().email) { loadGis().catch(() => {}); document.addEventListener("pointerup", renewOnTap, true); }
-    if (meta().email) setTimeout(() => sync("both"), 1500);
+    if (meta().email) setTimeout(() => sync("both"), 300);
     else setTimeout(backupNudge, 6000);
+    setInterval(() => { if (document.visibilityState === "visible" && meta().email && (app || fresh())) sync("both", { poll: true }); }, POLL_MS);
   }
+  const POLL_MS = 15000;   // while plnr. is open, look for changes from your other devices every 15 s (a tiny request)
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && meta().email) sync("both"); });
+  document.addEventListener("visibilitychange", () => {
+    if (!meta().email) return;
+    if (document.visibilityState === "visible") sync("both");
+    else if ((meta().changedAt || 0) > (meta().syncedAt || 0)) { clearTimeout(pushTimer); sync("push"); }   // leaving: send changes now
+  });
+  window.addEventListener("online", () => { if (meta().email) sync("both"); });
   document.addEventListener("click", (e) => { if (e.target.closest?.("#settingsBtn")) setTimeout(() => { if (!busy) render(); }, 50); });
 })();
