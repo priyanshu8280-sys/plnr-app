@@ -63,8 +63,11 @@ button.td-tile:hover{border-color:color-mix(in srgb,var(--accent) 45%,transparen
   :root body .main:has(#todayCard){grid-template:"today today" "hero charts" "income charts" "expenses breakdown" "accounts breakdown" 1fr "history history" / minmax(0, 5fr) minmax(0, 9fr)}
 }
 
-/* ── PC only: business money on the name card, balances in Today ── */
-.pc-only,#heroBiz{display:none!important}
+/* ── Name card: business money (phone + PC). Today balances: PC only ── */
+.pc-only{display:none!important}
+#hero.has-biz>#heroBiz{display:block!important}
+#hero.has-biz>:not(.hero-top):not(#heroBiz){display:none!important}
+#heroBiz .hb-risk .hc-ico{background:color-mix(in srgb,#f59e0b 18%,transparent);color:#f59e0b}
 @media (min-width:66rem){
   .td-tile.pc-only{display:flex!important}
   .td-tile.m-only,.td-add.m-only{display:none!important}
@@ -72,7 +75,4 @@ button.td-tile:hover{border-color:color-mix(in srgb,var(--accent) 45%,transparen
   .td-tile.bal .td-v{font-size:24px}
   .td-tile.biz{background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 18%,transparent),color-mix(in srgb,var(--surface) 55%,transparent));border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
   .td-tile.safe .td-l{color:#22c55e}.td-tile.risk .td-l{color:#f59e0b}
-  #hero.has-biz>#heroBiz{display:block!important}
-  #hero.has-biz>:not(.hero-top):not(#heroBiz){display:none!important}
-  #heroBiz .hb-risk .hc-ico{background:color-mix(in srgb,#f59e0b 18%,transparent);color:#f59e0b}
 }

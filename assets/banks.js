@@ -304,7 +304,7 @@
     showShot();
   }
 
-  /* ── PC: the name card shows the business money you can use (business banks that aren't frozen) ── */
+  /* ── The name card shows the business money you can use (business banks that aren't frozen) ── */
   function renderHeroBiz() {
     const hero = document.getElementById("hero");
     const acc = A()?.load() || [];
