@@ -1,0 +1,100 @@
+/* plnr. PC look: glass panels, clean boxes, gentle motion.
+   PC only (wide screen + mouse). Phones keep solid, fast surfaces. */
+@media (min-width:66rem) and (pointer:fine) {
+  :root {
+    --g-fill: linear-gradient(155deg, color-mix(in srgb, var(--surface) 74%, transparent), color-mix(in srgb, var(--surface) 50%, transparent));
+    --g-edge: color-mix(in srgb, var(--text) 10%, transparent);
+    --g-edge-hi: color-mix(in srgb, var(--accent) 45%, var(--g-edge));
+    --g-shine: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent);
+    --g-shadow: 0 1px 2px #00000033, 0 22px 44px -26px #000000b3;
+    --g-shadow-hi: 0 2px 4px #00000040, 0 30px 60px -28px color-mix(in srgb, var(--accent) 45%, #000c);
+    --g-blur: blur(22px) saturate(150%);
+    --g-ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  :root[data-theme="light"] {
+    --g-shine: inset 0 1px 0 #ffffffcc;
+    --g-shadow: 0 1px 2px #0000000d, 0 22px 44px -28px #1e1b4b40;
+    --g-shadow-hi: 0 2px 4px #00000012, 0 30px 60px -30px color-mix(in srgb, var(--accent) 40%, #1e1b4b40);
+  }
+
+  /* soft colour behind the glass, so the blur has something to show */
+  html body:not(#g-x) { background: transparent !important; }
+  body:not(#g-x)::before {
+    content: ""; position: fixed; inset: -10vmax; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(38vmax 30vmax at 12% 18%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+      radial-gradient(34vmax 28vmax at 88% 30%, color-mix(in srgb, #22d3ee 12%, transparent), transparent 70%),
+      radial-gradient(40vmax 32vmax at 55% 95%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%);
+    inset: -10vmax; transform: none;
+    animation: g-drift 38s ease-in-out infinite alternate;
+  }
+  @keyframes g-drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(-3vmax, 2vmax, 0) scale(1.06); }
+  }
+
+  /* panels: one glass recipe, one corner size, a hairline edge */
+  .view .header,
+  .main > .card:not(.budget-insights-card),
+  .main > .hero,
+  .main .budget-donut, .main .budget-daily, .main .breakdown {
+    background-color: transparent !important;
+    -webkit-backdrop-filter: var(--g-blur) !important; backdrop-filter: var(--g-blur) !important;
+    border: 1px solid var(--g-edge) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--g-shine), var(--g-shadow) !important;
+    transition: transform .45s var(--g-ease), box-shadow .45s var(--g-ease), border-color .45s var(--g-ease) !important;
+  }
+  .view .header,
+  .main > .card:not(.budget-insights-card):not(.today-card):not(.bank-rail),
+  .main .budget-donut, .main .budget-daily, .main .breakdown { background-image: var(--g-fill) !important; }
+  .main > .hero { background-color: color-mix(in srgb, var(--surface) 55%, transparent) !important; }
+
+  /* inner boxes: same glass, smaller corners */
+  .main .td-tile, .main .hero-chip {
+    border: 1px solid var(--g-edge) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--g-shine) !important;
+    transition: transform .35s var(--g-ease), border-color .35s var(--g-ease), background-color .35s var(--g-ease) !important;
+  }
+
+  /* hover: lift a little, edge picks up the theme colour */
+  .main > .card:not(.budget-insights-card):not(.budget-history):hover,
+  .main > .hero:hover,
+  .main .budget-donut:hover, .main .budget-daily:hover, .main .breakdown:hover {
+    transform: translateY(-3px);
+    border-color: var(--g-edge-hi) !important;
+    box-shadow: var(--g-shine), var(--g-shadow-hi) !important;
+  }
+  .main .td-tile:hover, .main .hero-chip:hover {
+    transform: translateY(-2px);
+    border-color: var(--g-edge-hi) !important;
+  }
+
+  /* light that follows the mouse across a panel */
+  .main > .card:not(.budget-insights-card), .main > .hero,
+  .main .budget-donut, .main .budget-daily, .main .breakdown { position: relative; }
+  .main > .card:not(.budget-insights-card)::before, .main > .hero::before,
+  .main .budget-donut::before, .main .budget-daily::before, .main .breakdown::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, -40%), color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%);
+    opacity: 0; transition: opacity .4s var(--g-ease);
+  }
+  .main > .card:not(.budget-insights-card):hover::before, .main > .hero:hover::before,
+  .main .budget-donut:hover::before, .main .budget-daily:hover::before, .main .breakdown:hover::before { opacity: 1; }
+
+  /* rise in when the page opens (glass.js adds .g-in for a moment) */
+  .g-in { animation: g-rise .7s var(--g-ease) backwards; animation-delay: calc(var(--gi, 0) * 70ms); }
+  @keyframes g-rise {
+    from { opacity: 0; transform: translateY(18px) scale(.985); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  /* bars and meters fill in smoothly */
+  .main .hero-meter > span, .main .bd-fill { transition: width .9s var(--g-ease) !important; }
+}
+
+@media (min-width:66rem) and (pointer:fine) and (prefers-reduced-motion: reduce) {
+  body:not(#g-x)::before, .g-in { animation: none !important; }
+  .main > *, .main .td-tile, .main .hero-chip, .main .budget-donut, .main .budget-daily, .main .breakdown { transition: none !important; transform: none !important; }
+}
