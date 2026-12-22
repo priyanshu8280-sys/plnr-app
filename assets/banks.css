@@ -187,3 +187,10 @@ html.no-accounts .tab-item.banks-tab{display:none!important}
 .banks-page .bs-main>*{grid-area:auto!important}
 .banks-page .bs-main{grid-template-columns:minmax(0,1fr)!important}
 .bp-header .bp-edit{justify-self:end}
+/* Four tabs fit on phones */
+@media (max-width:560px){
+  :root body .tab-bar{gap:2px!important;padding:5px!important;max-width:calc(100vw - 20px)}
+  :root body .tab-item{padding:10px 11px!important;gap:6px!important;font-size:10px!important;letter-spacing:.3px!important}
+  :root body .tab-item svg{width:16px;height:16px}
+}
+@media (max-width:380px){:root body .tab-item{padding:10px 8px!important}:root body .tab-item span{font-size:9.5px}}

@@ -213,11 +213,11 @@
     const chosen = new Set(have.map((a) => bankKey(a.bank)));
     const chips = names.map((b) => `<button type="button" class="al-chip acc-pickchip ${chosen.has(bankKey(b)) ? "on" : ""}" data-b="${esc(b)}">${esc(b)}${seen.some((d) => bankKey(d.bank) === bankKey(b)) ? ' <small>· in payments</small>' : ""}</button>`).join("");
     box.innerHTML = `<div class="al-head"><h2 id="accTitle" class="nm-title">Which banks do you have?</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
-      <p class="acc-help">Tap every bank you have an account with. "In payments" means plnr. has seen it in a payment alert; tick it only if it's yours.</p>
+      <p class="acc-help">Tap a bank to add it; tap it again to remove it. "In payments" means plnr. has seen it in a payment alert; pick it only if it's yours.</p>
       <div class="ask-cats acc-picks">${chips}</div>
       <label class="acc-in">Another bank <input id="accOther" maxlength="40" placeholder="type its name"></label>
-      <button class="nm-save" type="button" id="accNext">Next</button>
-      <button class="nm-skip" type="button" id="accSkip">${have.length ? "Back" : "Skip for now"}</button>`;
+      <div class="acc-actions"><button class="nm-save" type="button" id="accNext">Next</button>
+      <button class="nm-skip" type="button" id="accSkip">${have.length ? "Back" : "Skip for now"}</button></div>`;
     box.querySelector(".al-x").onclick = close;
     box.querySelectorAll(".acc-pickchip").forEach((c) => c.onclick = () => c.classList.toggle("on"));
     box.querySelector("#accSkip").onclick = () => (have.length ? open("list") : close());
@@ -246,7 +246,7 @@
     const rows = list.map((a, i) => {
       const b = balanceOf(a, al, list);
       return `<li class="acc-edit" data-i="${i}">
-        <div class="acc-edit-top"><b>${esc(label(a))}</b></div>
+        <div class="acc-edit-top"><b>${esc(label(a))}</b><button type="button" class="acc-rmrow" data-rmrow aria-label="Remove ${esc(label(a))}">✕ Remove</button></div>
         ${seg("use", a.use, [["personal", "Personal"], ["business", "Business"]])}
         ${seg("risk", a.risk, [["safe", "Safe"], ["risk", "At risk"]])}
         <label class="acc-in">Balance now ₹<input type="number" inputmode="decimal" step="0.01" placeholder="${b.known ? b.amount : "not set"}" data-k="bal"></label></li>`;
@@ -254,9 +254,11 @@
     box.innerHTML = `<div class="al-head"><h2 id="accTitle" class="nm-title">Your bank accounts</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
       <p class="acc-help">Mark each account as personal or business, and safe or at risk. Type what's in it now; plnr. keeps it up to date from your payments. Leave a balance empty to keep the current one.</p>
       <ul class="al-list acc-edits">${rows}</ul>
-      <button class="nm-save" type="button" id="accSave">Save</button>`;
+      <div class="acc-actions"><button class="nm-save" type="button" id="accSave">Save</button><button class="nm-skip" type="button" id="accAddMore">+ Add another bank</button></div>`;
     box.querySelector(".al-x").onclick = close;
     box.querySelectorAll(".acc-seg button").forEach((b) => b.onclick = () => { b.parentNode.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); });
+    box.querySelectorAll("[data-rmrow]").forEach((b) => b.onclick = () => { const li = b.closest(".acc-edit"); li.style.opacity = "0"; setTimeout(() => li.remove(), 180); });   // removed when you Save
+    box.querySelector("#accAddMore").onclick = () => open("pick");
     box.querySelector("#accSave").onclick = () => {
       const now = Date.now(), out = [];
       box.querySelectorAll(".acc-edit").forEach((li) => {

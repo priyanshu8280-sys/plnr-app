@@ -32,3 +32,13 @@
 .acc-keep{font-size:.78rem;color:var(--text-3);display:flex;gap:6px;align-items:center}
 .ask-cats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
 .acc-recent{max-height:34vh}
+
+/* Bank sheets fit the phone screen: they scroll, buttons stay at the bottom */
+.nm-overlay:has(.acc-sheet){padding-top:max(5vh,calc(env(safe-area-inset-top,0px) + 14px))!important;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+.acc-sheet{max-height:calc(100dvh - max(5vh,calc(env(safe-area-inset-top,0px) + 14px)) - 24px)!important;overflow:hidden;display:flex!important;flex-direction:column}
+.acc-sheet .acc-picks{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:2px 2px 8px;align-content:flex-start}
+.acc-sheet .acc-edits{flex:1 1 auto;min-height:0;max-height:none!important}
+.acc-sheet>.acc-help,.acc-sheet>.al-head,.acc-sheet>.acc-in{flex:none}
+.acc-actions{flex:none;display:grid;gap:6px;padding-top:10px;border-top:1px solid var(--border);background:inherit}
+.acc-rmrow{border:1px solid color-mix(in srgb,#ef4444 40%,transparent);background:transparent;color:#ef4444;border-radius:9px;padding:4px 9px;font:inherit;font-size:.72rem;cursor:pointer}
+.acc-edit{transition:opacity .18s ease}
