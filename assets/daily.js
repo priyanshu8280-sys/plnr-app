@@ -86,21 +86,28 @@
     const s = json(STREAK, { count: 0 });
     const w = week(0), lw = week(-1);
     const showWeek = now.getDay() === 0 || now.getDay() === 1;   // Sunday / Monday
-    const rows = [];
-    if (tasks.length) rows.push(`<button type="button" class="td-row" data-go="tasks"><span class="td-ico">✓</span><span class="td-txt"><b>${tasks.length} task${tasks.length > 1 ? "s" : ""} today</b><small>${esc(tasks.slice(0, 2).map((t) => t.text).join(" · "))}</small></span><span class="td-chev">›</span></button>`);
-    for (const d of due.slice(0, 2)) rows.push(`<div class="td-row due"><span class="td-ico">⏰</span><span class="td-txt"><b>${esc(labelOf(d.f))} · ${rupees(d.f.amount)}</b><small>${d.inDays === 0 ? "Due today" : d.inDays === 1 ? "Due tomorrow" : "Due in " + d.inDays + " days"}</small></span></div>`);
+    // Every piece is the same kind of tile: label, value, note. So they line up in a row or a grid.
+    const tile = (cls, label, value, note, go) => `<${go ? `button type="button" data-go="${go}"` : "div"} class="td-tile ${cls}"><span class="td-l">${label}</span><span class="td-v">${value}</span><span class="td-s">${note}</span></${go ? "button" : "div"}>`;
+    const tiles = [tile("td-key m-only", "Safe to spend today", rupees(perDay), `${daysLeft} day${daysLeft === 1 ? "" : "s"} left this month`)];
+    // PC: where your money is (from Bank accounts); frozen money is left out.
+    const acc = window.plnrAccounts?.load().length ? window.plnrAccounts.totals() : null;
+    if (acc) {
+      tiles.push(tile("pc-only bal", "Personal balance", rupees(acc.personal), "usable"));
+      tiles.push(tile("pc-only bal biz", "Business balance", rupees(acc.business), acc.frozen ? `${rupees(acc.frozen)} frozen, not counted` : "usable"));
+      tiles.push(tile("pc-only bal safe", "Safe money", rupees(acc.safe), "in safe accounts"));
+      tiles.push(tile("pc-only bal risk", "At-risk money", rupees(acc.risk), "may get blocked"));
+    }
+    tiles.push(tile("", "Spent today", rupees(spentToday), nToday ? `${nToday} payment${nToday > 1 ? "s" : ""}` : "nothing yet"));
+    if (tasks.length) tiles.push(tile("tasks", `Tasks today`, String(tasks.length), esc(tasks.slice(0, 2).map((t) => t.text).join(" · ")), "tasks"));
+    for (const d of due.slice(0, 2)) tiles.push(tile("due", esc(labelOf(d.f)), rupees(d.f.amount), d.inDays === 0 ? "Due today" : d.inDays === 1 ? "Due tomorrow" : `Due in ${d.inDays} days`));
     if (showWeek && (w.total || lw.total)) {
       const base = now.getDay() === 1 ? lw : w, prev = now.getDay() === 1 ? week(-2) : lw;
       const diff = prev.total ? Math.round(((base.total - prev.total) / prev.total) * 100) : 0;
-      rows.push(`<button type="button" class="td-row" data-go="recap"><span class="td-ico">📊</span><span class="td-txt"><b>${now.getDay() === 1 ? "Last week" : "This week"}: ${rupees(base.total)} spent</b><small>${base.top ? "Most on " + esc(base.top[0]) + " · " : ""}${prev.total ? (diff > 0 ? `↑ ${diff}%` : diff < 0 ? `↓ ${-diff}%` : "same as") + " vs the week before" : base.count + " payments"}</small></span><span class="td-chev">›</span></button>`);
+      tiles.push(tile("week", now.getDay() === 1 ? "Last week" : "This week", rupees(base.total), prev.total ? (diff > 0 ? `↑ ${diff}% vs week before` : diff < 0 ? `↓ ${-diff}% vs week before` : "same as week before") : `${base.count} payments`, "recap"));
     }
-    el.innerHTML = `<div class="td-head"><span class="td-h">Today · ${now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>${s.count >= 2 ? `<span class="td-streak" title="Days in a row">🔥 ${s.count}</span>` : ""}</div>
-      <div class="td-main">
-        <div class="td-big"><small>Safe to spend today</small><b>${rupees(perDay)}</b></div>
-        <div class="td-side"><small>Spent today</small><b>${rupees(spentToday)}</b><span>${nToday ? nToday + " payment" + (nToday > 1 ? "s" : "") : "nothing yet"}</span></div>
-      </div>
-      ${rows.join("")}
-      <button type="button" class="td-add" data-go="add">+ Add what you spent</button>`;
+    el.innerHTML = `<div class="td-head"><span class="td-h">Today</span><span class="td-date">${now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>${s.count >= 2 ? `<span class="td-streak" title="Days in a row">🔥 ${s.count}</span>` : ""}</div>
+      <div class="td-tiles">${tiles.join("")}</div>
+      <button type="button" class="td-add m-only" data-go="add"><span>+</span> Add what you spent</button>`;
   }
 
   function onClick(e) {

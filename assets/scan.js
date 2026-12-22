@@ -1,0 +1,477 @@
+/* plnr. Scan a payment screenshot (GPay, PhonePe, Paytm, a bank app or a bank SMS).
+   The picture is read on the device (Android: ML Kit, offline; web: Tesseract.js, loaded only when used).
+   plnr. then reads every detail, finds the entry if it already exists and fills in / corrects it,
+   or adds it as a new entry. A failed or pending payment is never added. Money to or from yourself is a
+   self transfer (kept in Alerts only). Nothing is sent anywhere; the screenshot stays on this device. */
+(() => {
+  const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const pad = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const card = (o) => window.plnrNotify?.show(o);
+  const app = window.PlnrAndroid || null;
+
+  /* ═════════════ 1. Read the details ═════════════ */
+  // Same bank names as android/.../PaymentParser.java
+  const BANKS = [
+    [/YES ?BANK|YESBNK/i, "YES Bank"], [/HDFC/i, "HDFC Bank"], [/\bSBI\b|STATE BANK/i, "SBI"], [/ICICI/i, "ICICI Bank"], [/\bAXIS\b/i, "Axis Bank"],
+    [/KOTAK|KMBL/i, "Kotak Bank"], [/\bPNB\b|PUNJAB NATIONAL/i, "PNB"], [/CANARA/i, "Canara Bank"], [/IDFC/i, "IDFC FIRST Bank"], [/UNION BANK/i, "Union Bank"],
+    [/BANK OF BARODA|\bBOB\b/i, "Bank of Baroda"], [/INDIAN OVERSEAS/i, "IOB"], [/INDUSIND/i, "IndusInd Bank"], [/FEDERAL/i, "Federal Bank"], [/\bAU (SMALL|BANK)/i, "AU Bank"],
+    [/UJJIVAN/i, "Ujjivan Bank"], [/UTKARSH/i, "Utkarsh Bank"], [/BANK OF INDIA/i, "Bank of India"], [/CENTRAL BANK/i, "Central Bank"], [/PAYTM PAYMENTS/i, "Paytm Payments Bank"],
+    [/AIRTEL PAYMENTS/i, "Airtel Payments Bank"], [/\bRBL\b/i, "RBL Bank"], [/\bIDBI\b/i, "IDBI Bank"], [/BANDHAN/i, "Bandhan Bank"], [/EQUITAS/i, "Equitas Bank"], [/INDIAN BANK/i, "Indian Bank"],
+  ];
+  const APPS = [[/google ?pay|\bg ?pay\b|gpay|google transaction id/i, "Google Pay"], [/phone ?pe/i, "PhonePe"], [/paytm/i, "Paytm"], [/\bbhim\b/i, "BHIM"], [/amazon ?pay/i, "Amazon Pay"], [/\bcred\b/i, "CRED"], [/super\.?money/i, "super.money"], [/mobikwik/i, "MobiKwik"], [/navi\b/i, "Navi"]];
+  const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
+  const NOT_NAME = /^(upi|transaction|txn|ref|reference|id|utr|bank|paid|received|completed|successful|success|from|to|debited|credited|google|phonepe|paytm|payment|details|share|done|view|split|amount|total|wallet|balance|a\/c|account|mobile|phone|powered|banking name|upi id)\b/i;
+
+  function titleCase(s) {
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    if (s === s.toUpperCase() || s === s.toLowerCase()) s = s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    return s;
+  }
+  function cleanName(s) {
+    s = String(s || "").replace(/[@][\w.-]+/g, "").replace(/\b(mr|mrs|ms|shri|smt)\.?\s+/i, "").replace(/[^A-Za-z0-9 .&'-]/g, " ").replace(/\s+/g, " ").trim();
+    if (!s || s.length < 2 || /^\d+$/.test(s) || NOT_NAME.test(s)) return "";
+    return titleCase(s.slice(0, 40));
+  }
+
+  /** text → {amount, kind, status, date, time, ref, party, vpa, phone, bank, acct, app, note, conf:{...}} */
+  function parse(raw) {
+    const text = String(raw || "").replace(/\r/g, "");
+    // OCR often reads ₹ as "%", "Z", "&", "¥", "€" or "£" right before a number
+    const norm = text.replace(/(^|\s)[%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\b)/gm, "$1₹").replace(/\bRs\.?\s?/gi, "₹").replace(/\bINR\s?/gi, "₹");
+    const lines = norm.split("\n").map((l) => l.trim()).filter(Boolean);
+    const flat = lines.join(" \n ");
+    const out = { conf: {} };
+    const set = (k, v, c = "high") => { if (v !== "" && v != null) { out[k] = v; out.conf[k] = c; } };
+
+    // status
+    if (/\b(failed|declined|unsuccessful|was not successful|could not be completed|reversed)\b/i.test(flat)) set("status", "failed");
+    else if (/\b(pending|processing|in progress|awaiting|under process)\b/i.test(flat)) set("status", "pending");
+    else if (/\b(success|successful|completed|paid|sent|received|credited|debited|transferred)\b/i.test(flat)) set("status", "success");
+    else set("status", "success", "low");
+
+    // kind
+    const exp = /\b(paid to|sent to|you paid|payment to|transferred to|debited|money sent|paid successfully|pay again|fund transfer|beneficiary)\b/i, inc = /\b(received from|paid you|sent you|credited|money received|has sent you|received)\b/i;
+    if (exp.test(flat) && !/\b(paid you|sent you|received from|credited to your)\b/i.test(flat)) set("kind", "expense");
+    else if (inc.test(flat)) set("kind", "income");
+    else if (/^\s*to\b/im.test(norm)) set("kind", "expense", "low");
+    else if (/^\s*from\b/im.test(norm)) set("kind", "income", "low");
+
+    // amount: a "₹ 1,234" line (the big one on the screen) or "₹" in a sentence
+    let amt = null;
+    for (const l of lines) { const m = /^₹\s?([\d,]+(?:\.\d{1,2})?)$/.exec(l.replace(/\s/g, "").replace(/^₹/, "₹")); if (m) { amt = m[1]; break; } }
+    if (!amt) { const m = /₹\s?([\d,]+(?:\.\d{1,2})?)/.exec(norm); if (m) amt = m[1]; }
+    if (!amt) { const m = /\b(?:debited|credited)\s+(?:by|with|for)\s+([\d,]+(?:\.\d{1,2})?)\b/i.exec(norm); if (m) amt = m[1]; }
+    if (amt) { const v = Math.round(parseFloat(amt.replace(/,/g, "")) * 100) / 100; if (v > 0 && v < 1e8) set("amount", v, /₹/.test(norm) ? "high" : "low"); }
+
+    // UPI ref / UTR / transaction id
+    // The UPI ref / UTR (what bank SMS use) wins over an app's own transaction id.
+    let m = /(?:utr(?:\s*no\.?)?|upi\s*(?:transaction\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|ref(?:erence)?\s*(?:no\.?|number))[\s:.#-]*(\d{12})\b/i.exec(norm)
+      || /(?:upi\s*(?:transaction\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|utr(?:\s*no\.?)?|transaction\s*id|txn\s*id|ref(?:erence)?\s*(?:no\.?|number))[\s:.#-]*([A-Z0-9]{9,24})/i.exec(norm);
+    if (m) set("ref", m[1].toUpperCase());
+    else if ((m = /\b(\d{12})\b/.exec(norm))) set("ref", m[1], "low");
+
+    // VPA and phone
+    if ((m = /\b([A-Za-z0-9._-]{2,40}@[A-Za-z]{2,20})\b/.exec(norm)) && !/@(gmail|yahoo|outlook|hotmail)\./i.test(m[0])) set("vpa", m[1].toLowerCase());
+    if ((m = /(?:\+91[\s-]?)?\b([6-9]\d{9})\b/.exec(norm.replace(/(\d{5})\s(\d{5})/g, "$1$2")))) set("phone", m[1], "low");
+
+    // the other person
+    let party = "";
+    const nameAfter = (re) => {
+      for (let i = 0; i < lines.length; i++) {
+        const mm = re.exec(lines[i]);
+        if (!mm) continue;
+        const rest = cleanName(lines[i].slice(mm.index + mm[0].length));
+        if (rest) return rest;
+        const next = cleanName(lines[i + 1] || "");
+        if (next && !/₹|\d{6,}/.test(lines[i + 1])) return next;
+      }
+      return "";
+    };
+    if (out.kind === "income") party = nameAfter(/\b(received from|paid you by|from|sent by|by)\b[:\s]*/i);
+    else party = nameAfter(/\b(paid successfully to|paid to|sent to|payment to|transferred to|beneficiary(?: name)?|to)\b[:\s]*/i);
+    if (!party) { const mm = /\b(?:to|from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|a\/c|at)\b|[.,\n]|$)/i.exec(norm); if (mm) party = cleanName(mm[1]); }
+    if (!party && out.vpa) party = cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " "));
+    if (party) set("party", party, out.vpa || /paid to|received from/i.test(flat) ? "high" : "low");
+
+    // my bank and account
+    const bankLine = lines.find((l) => /bank|a\/c|account|debited from|credited to|xx\d|•+\s?\d|\*{2,}\d/i.test(l) && BANKS.some(([re]) => re.test(l))) || "";
+    for (const [re, name] of BANKS) if (re.test(bankLine || norm)) { set("bank", name, bankLine ? "high" : "low"); break; }
+    if ((m = /(?:a\/?c|acct|account|card)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?[\s:.]*[xX*•]*\s*[xX*•]+\s*(\d{3,6})\b/i.exec(norm)) || (m = /[xX*•]{2,}\s?(\d{4})\b/.exec(norm))) set("acct", m[1].slice(-4));
+
+    // which app
+    for (const [re, name] of APPS) if (re.test(norm)) { set("app", name); break; }
+    if (!out.app && /\b(dear customer|a\/c|avl bal|available balance)\b/i.test(norm)) set("app", "Bank SMS");
+    if (!out.app && out.bank) set("app", out.bank + " app", "low");
+
+    // date and time
+    const today = new Date();
+    let date = null;
+    if (/\btoday\b/i.test(norm)) date = new Date(today);
+    else if (/\byesterday\b/i.test(norm)) { date = new Date(today); date.setDate(date.getDate() - 1); }
+    if (!date && (m = /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,9})[,\s-]+(\d{2,4})\b/.exec(norm))) {
+      const mo = MON[m[2].slice(0, 4).toLowerCase()] ?? MON[m[2].slice(0, 3).toLowerCase()];
+      if (mo != null) date = new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1]);
+    }
+    if (!date && (m = /\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b/.exec(norm)) && MON[m[1].slice(0, 3).toLowerCase()] != null) date = new Date(+m[3], MON[m[1].slice(0, 3).toLowerCase()], +m[2]);
+    if (!date && (m = /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/.exec(norm))) date = new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
+    if (!date && (m = /\b(\d{1,2})\s+([A-Za-z]{3,9})\b/.exec(norm)) && MON[m[2].slice(0, 3).toLowerCase()] != null) date = new Date(today.getFullYear(), MON[m[2].slice(0, 3).toLowerCase()], +m[1]);
+    if (date && !isNaN(date) && date <= new Date(today.getTime() + 864e5)) set("date", iso(date));
+    else set("date", iso(today), "low");
+    if ((m = /\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/i.exec(norm))) {
+      let h = +m[1]; const mi = +m[2], ap = (m[3] || "").toLowerCase();
+      if (ap.startsWith("p") && h < 12) h += 12; if (ap.startsWith("a") && h === 12) h = 0;
+      if (h < 24 && mi < 60) set("time", `${pad(h)}:${pad(mi)}`, ap ? "high" : "low");
+    }
+
+    // a note written on the payment
+    if ((m = /\b(?:note|message|remarks?|purpose|description)\s*[:-]\s*(.{2,60})/i.exec(norm))) set("note", m[1].trim());
+    else {
+      // GPay / PhonePe show your note as a short line just under the amount and name
+      const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l));
+      for (const cand of i >= 0 ? lines.slice(i + 1, i + 4) : []) {
+        if (/^[A-Za-z][A-Za-z0-9 ,.'!&-]{2,40}$/.test(cand) && !NOT_NAME.test(cand) && !BANKS.some(([re]) => re.test(cand)) && !APPS.some(([re]) => re.test(cand))
+          && cleanName(cand) !== out.party && !/@/.test(cand) && !/\b(paid|received|successful|completed|pending|failed|to|from)\b/i.test(cand)) { set("note", cand, "low"); break; }
+      }
+    }
+    return out;
+  }
+
+  /* ═════════════ 2. Find the entry ═════════════ */
+  const alertsLoad = () => { try { const a = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+  const alertsSave = (a) => localStorage.setItem("plnr-alerts-v1", JSON.stringify(a.slice(0, 1000)));
+  const partyOf = (desc) => { const mm = /^UPI~.*?---\s*(.+)$/.exec(desc || ""); return mm ? mm[1].trim() : ""; };
+  const sameName = (a, b) => { a = String(a || "").toLowerCase().split(/\s+/)[0]; b = String(b || "").toLowerCase().split(/\s+/)[0]; return a.length > 2 && a === b; };
+  const dayDiff = (a, b) => Math.round((new Date(a) - new Date(b)) / 864e5);
+  const tsOf = (p) => { const [y, mo, d] = p.date.split("-").map(Number); const [h, mi] = (p.time || "12:00").split(":").map(Number); return new Date(y, mo - 1, d, h, mi).getTime(); };
+  function alertFor(t) {
+    return alertsLoad().find((a) => (a.kind === "income" ? "income" : "expense") === t.kind && Math.abs(a.amount - t.amount) < 0.005 && iso(new Date(a.time)) === t.date && (!a.party || !partyOf(t.desc) || sameName(a.party, partyOf(t.desc)))) || null;
+  }
+
+  function findMatches(p) {
+    const list = window.plnrTxList?.() || [];
+    if (p.ref) {
+      const byInfo = list.find((t) => t.info?.ref && String(t.info.ref).toUpperCase() === p.ref);
+      if (byInfo) return { level: "exact", list: [byInfo] };
+      const al = alertsLoad().find((a) => a.ref && String(a.ref).toUpperCase() === p.ref);
+      if (al) {
+        const t = list.find((x) => x.kind === (al.kind === "income" ? "income" : "expense") && Math.abs(x.amount - al.amount) < 0.005 && x.date === iso(new Date(al.time)));
+        if (t) return { level: "exact", list: [t], alert: al };
+        if (al.self) return { level: "exact-self", list: [], alert: al };
+      }
+    }
+    const same = list.filter((t) => t.kind === p.kind && Math.abs(t.amount - p.amount) < 0.005);
+    const likely = same.filter((t) => t.date === p.date && (() => {
+      const al = alertFor(t);
+      if (p.party && (sameName(partyOf(t.desc), p.party) || sameName(t.info?.party, p.party) || sameName(al?.party, p.party))) return true;
+      if (p.bank && (A_bank(t.desc) === p.bank || al?.bank === p.bank)) return true;
+      if (p.time && al && Math.abs(al.time - tsOf(p)) <= 30 * 60000) return true;
+      return false;
+    })());
+    if (likely.length) return { level: likely.length === 1 ? "likely" : "several", list: likely };
+    const possible = same.filter((t) => Math.abs(dayDiff(t.date, p.date)) <= 1).sort((a, b) => Math.abs(dayDiff(a.date, p.date)) - Math.abs(dayDiff(b.date, p.date)));
+    if (possible.length) return { level: "possible", list: possible };
+    return { level: "none", list: [] };
+  }
+  const A_bank = (desc) => { const mm = /^UPI~(.*?)---/.exec(desc || ""); return mm ? mm[1].trim() : ""; };
+
+  /* ═════════════ 3. Category ═════════════ */
+  const GENERIC = new Set(["", "Other", "One-time", "Other income", "Self transfer"]);
+  const RULES = {
+    expense: [["Food", /zomato|swiggy|domino|pizza|kfc|mcdonald|burger|cafe|café|chai|tea|restaurant|dhaba|bakery|biryani|food|eats|starbucks|blinkit|zepto|instamart|bigbasket|grocer|kirana|dmart|milk|dinner|lunch|breakfast/i],
+      ["Shopping", /amazon|flipkart|myntra|ajio|meesho|nykaa|croma|reliance|decathlon|store|mart|shop|fashion/i],
+      ["Bills", /jio|airtel|vodafone|bsnl|electric|power|gas|water|recharge|dth|bill|insurance/i], ["Rent", /\brent\b|landlord|\bpg\b|hostel/i], ["EMI", /\bemi\b|loan|finance/i]],
+    income: [["Salary", /salary|payroll|stipend/i], ["Business", /business|client|invoice|order|sale/i]],
+  };
+  function guessCategory(kind, party, note) {
+    const cats = window.plnrCategories?.(kind) || [];
+    const key = String(party || "").toLowerCase();
+    if (key) {
+      const past = (window.plnrTxList?.() || []).filter((t) => t.kind === kind && (partyOf(t.desc).toLowerCase() === key || String(t.info?.party || "").toLowerCase() === key) && !GENERIC.has(t.category || "")).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      if (past[0]) return past[0].category;
+    }
+    for (const [name, re] of RULES[kind] || []) if ((re.test(party || "") || re.test(note || "")) && cats.includes(name)) return name;
+    return "";
+  }
+  const descFor = (p) => `UPI~${p.bank || p.app || "Bank"}--- ${p.party || (p.kind === "income" ? "Unknown sender" : "Unknown")}`;
+  const infoFor = (p) => { const i = { source: "screenshot" }; for (const k of ["time", "ref", "party", "vpa", "phone", "bank", "acct", "app", "note"]) if (p[k]) i[k] = p[k]; return i; };
+
+  /* ═════════════ 4. Apply ═════════════ */
+  const undoStack = [];
+  function upsertAlert(p, opts = {}) {
+    const all = alertsLoad();
+    let a = (p.ref && all.find((x) => x.ref && String(x.ref).toUpperCase() === p.ref)) || (opts.match && alertFor(opts.match)) || null;
+    const before = a ? { ...a } : null;
+    if (!a) {
+      a = { id: `${tsOf(p)}-${p.kind}-${p.amount}`, kind: p.kind, amount: p.amount, party: p.party || "", bank: p.bank || "", acct: p.acct || "", app: p.app || "", ref: p.ref || "", time: tsOf(p), read: true, source: "screenshot" };
+      if (opts.self) a.self = true;
+      all.unshift(a); all.sort((x, y) => y.time - x.time);
+    } else {
+      for (const k of ["party", "bank", "acct", "app", "ref"]) if (!a[k] && p[k]) a[k] = p[k];
+      if (opts.self) a.self = true;
+      a.source = a.source || "screenshot";
+    }
+    alertsSave(all);
+    window.plnrAlerts?.refresh?.();
+    return { id: a.id, before, created: !before };
+  }
+  function restoreAlert(r) {
+    const all = alertsLoad();
+    const i = all.findIndex((x) => x.id === r.id);
+    if (i < 0) return;
+    if (r.created) all.splice(i, 1); else all[i] = r.before;
+    alertsSave(all);
+  }
+
+  async function keepShot(ids, blob) {
+    if (!blob || !window.plnrShots) return;
+    for (const id of ids.filter(Boolean)) { try { await window.plnrShots.put(id, blob); } catch {} }
+  }
+
+  /** The heart of it: one read screenshot → update, add, ask, or say why not. */
+  async function handle(text, blob) {
+    const p = parse(text);
+    if (!p.amount || !p.kind) {
+      card({ title: "Couldn't read this screenshot", body: "plnr. couldn't find an amount and whether it was paid or received. Try a clearer screenshot of the payment details.", tone: "warn" });
+      return { result: "unreadable", p };
+    }
+    if (p.status === "failed" || p.status === "pending") {
+      card({ title: "This payment didn't go through", body: `${rupees(p.amount)} ${p.kind === "income" ? "from" : "to"} ${p.party || "someone"} shows as ${p.status}. Nothing was added.`, tone: "warn" });
+      return { result: p.status, p };
+    }
+    const self = !!window.plnrSelf?.isOwn?.(p.party || p.vpa || "");
+    if (self && !window.plnrSelf.counted()) {
+      const r = upsertAlert(p, { self: true });
+      await keepShot([r.id], blob);
+      undoStack.push({ type: "alert", r });
+      toast({ title: `Self transfer · ${rupees(p.amount)}`, lines: ["Money moved between your own accounts", "Kept in Alerts, not counted"], alertId: r.id });
+      return { result: "self", p };
+    }
+    const m = findMatches(p);
+    if (m.level === "exact" || m.level === "likely") return update(m.list[0], p, blob, m.alert);
+    if (m.level === "several" || m.level === "possible") return pick(m.list, p, blob);
+    return add(p, blob);
+  }
+
+  async function add(p, blob) {
+    const category = guessCategory(p.kind, p.party, p.note) || (p.kind === "income" ? "One-time" : "Other");
+    const n = window.plnrAddTx?.([{ kind: p.kind, amount: p.amount, date: p.date, desc: descFor(p), category, addCategory: true, info: infoFor(p) }]) || 0;
+    if (!n) { card({ title: "Couldn't add it", body: "Please try again.", tone: "warn" }); return { result: "error", p }; }
+    const id = (window.plnrLastAdded || [])[0];
+    const r = upsertAlert(p);
+    await keepShot([r.id, id], blob);
+    undoStack.push({ type: "add", id, r });
+    const bank = p.bank ? p.bank + (p.acct ? " ••" + p.acct : "") : "";
+    toast({
+      title: `Added ${rupees(p.amount)} ${p.kind === "income" ? "from" : "paid to"} ${p.party || (p.kind === "income" ? "someone" : "someone")}`,
+      lines: [[category, p.time ? fmtTime(p.time) : "", bank].filter(Boolean).join(" · "), p.note ? `“${p.note}”` : ""].filter(Boolean),
+      alertId: r.id, entry: { kind: p.kind, id },
+    });
+    window.plnrAccounts?.redraw?.(); window.plnrBanks?.render?.();
+    return { result: "added", p, id };
+  }
+
+  async function update(t, p, blob, al) {
+    const changes = [], prev = { desc: t.desc, category: t.category, info: t.info ? { ...t.info } : undefined, date: t.date };
+    const next = { desc: t.desc, category: t.category, info: { ...(t.info || {}) }, date: t.date };
+    // Ask before changing the amount or the day.
+    if (Math.abs(t.amount - p.amount) > 0.005) {
+      if (!confirm(`The screenshot says ${rupees(p.amount)}, but the entry is ${rupees(t.amount)}. Keep the entry's amount?\n\nOK = keep ${rupees(t.amount)} · Cancel = stop`)) return { result: "cancelled", p };
+    }
+    if (p.date !== t.date && p.conf.date === "high" && Math.abs(dayDiff(p.date, t.date)) === 1) {
+      if (confirm(`The screenshot is dated ${p.date}, the entry ${t.date}. Move the entry to ${p.date}?`)) { next.date = p.date; changes.push(`${t.date} → ${p.date}`); }
+    }
+    const nameNow = partyOf(t.desc);
+    if (p.party && (!nameNow || /^unknown/i.test(nameNow))) { next.desc = descFor({ ...p, bank: p.bank || A_bank(t.desc) }); changes.push(`${nameNow || "No name"} → ${p.party}`); }
+    else if (!t.desc && p.party) { next.desc = descFor(p); changes.push(`+ ${p.party}`); }
+    if (GENERIC.has(t.category || "") && t.category !== "Self transfer") {
+      const c = guessCategory(p.kind, p.party, p.note);
+      if (c && c !== t.category) { next.category = c; changes.push(`${t.category || "No category"} → ${c}`); }
+    }
+    const label = { ref: "UPI ref", time: "time", party: "name", vpa: "UPI ID", phone: "phone", bank: "bank", acct: "account", app: "app", note: "note" };
+    for (const k of Object.keys(label)) {
+      if (!p[k] || next.info[k]) continue;
+      if (t.info?.source === "manual" && p.conf[k] === "low") continue;   // never overwrite your own edits with a guess
+      next.info[k] = p[k];
+      if (k === "party" && changes.some((c) => c.endsWith("→ " + p.party))) continue;   // already said
+      changes.push(k === "time" ? `+ time ${fmtTime(p.time)}` : k === "note" ? `+ note “${p.note}”` : `+ ${label[k]}`);
+    }
+    next.info.source = next.info.source || "screenshot";
+    if (next.date !== t.date) {
+      const removed = window.plnrRemoveTx?.((x) => x.id === t.id) || [];
+      window.plnrAddTx?.([{ kind: t.kind, amount: t.amount, date: next.date, desc: next.desc, category: next.category, addCategory: true, info: next.info }]);
+      const newId = (window.plnrLastAdded || [])[0];
+      undoStack.push({ type: "move", oldEntry: removed[0], newId });
+      t = { ...t, id: newId, date: next.date };
+    } else if (changes.length) {
+      window.plnrEnsureCategory?.(t.kind, next.category);
+      window.plnrEachTx?.((x) => { if (x.id !== t.id) return false; x.desc = next.desc; x.category = next.category; x.info = next.info; return true; });
+      undoStack.push({ type: "update", id: t.id, prev });
+    }
+    const r = upsertAlert({ ...p, date: next.date }, { match: { ...t, desc: next.desc } });
+    if (!changes.length) undoStack.push({ type: "alert", r });
+    await keepShot([r.id, t.id], blob);
+    toast({
+      title: changes.length ? `Updated: ${rupees(t.amount)} ${t.kind === "income" ? "from" : "paid to"} ${p.party || nameNow || "someone"}` : `Already up to date · ${rupees(t.amount)}`,
+      lines: changes.length ? changes.slice(0, 6) : ["This payment is already in plnr. Screenshot saved with it."],
+      alertId: r.id, entry: { kind: t.kind, id: t.id },
+    });
+    window.plnrBanks?.render?.();
+    return { result: changes.length ? "updated" : "same", p, changes, id: t.id };
+  }
+
+  function undo() {
+    const u = undoStack.pop();
+    if (!u) return;
+    if (u.type === "add") { window.plnrRemoveTx?.((x) => x.id === u.id); restoreAlert(u.r); }
+    if (u.type === "update") { window.plnrEachTx?.((x) => { if (x.id !== u.id) return false; x.desc = u.prev.desc; x.category = u.prev.category; if (u.prev.info) x.info = u.prev.info; else delete x.info; return true; }); }
+    if (u.type === "move") { window.plnrRemoveTx?.((x) => x.id === u.newId); if (u.oldEntry) window.plnrAddTx?.([{ kind: u.oldEntry.kind, amount: u.oldEntry.amount, date: u.oldEntry.date, desc: u.oldEntry.desc, category: u.oldEntry.category, info: u.oldEntry.info }]); }
+    if (u.type === "alert") restoreAlert(u.r);
+    // an update also kept its alert step; undo that too
+    if (u.type === "update" && undoStack.length && undoStack[undoStack.length - 1]?.type === "alert") restoreAlert(undoStack.pop().r);
+    window.plnrBanks?.render?.();
+    card({ title: "Undone", body: "plnr. is back to how it was.", tone: "info" });
+  }
+  window.plnrScanUndo = undo;
+
+  /* Several possible entries: you pick, or say it's a new one. */
+  function pick(list, p, blob) {
+    return new Promise((resolve) => {
+      document.getElementById("scPick")?.remove();
+      const o = document.createElement("div");
+      o.id = "scPick"; o.className = "nm-overlay";
+      o.innerHTML = `<div class="nm-card al-card sc-card" role="dialog" aria-modal="true" aria-label="Which payment is this?">
+        <div class="al-head"><h2 class="nm-title">Which one is it?</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+        <p class="acc-help">The screenshot shows <b>${rupees(p.amount)}</b> ${p.kind === "income" ? "from" : "to"} <b>${esc(p.party || "someone")}</b> on ${esc(p.date)}${p.time ? " at " + fmtTime(p.time) : ""}.</p>
+        <div class="sc-opts">${list.map((t, i) => `<button type="button" class="sc-opt" data-i="${i}"><b>${esc(partyOf(t.desc) || t.desc || "No detail")}</b><small>${esc(t.date)} · ${esc(t.category || "")}</small><span>${rupees(t.amount)}</span></button>`).join("")}</div>
+        <button class="nm-save" type="button" data-new>It's a new one</button></div>`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => o.classList.add("open"));
+      const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
+      o.addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-i]");
+        if (b) { close(); resolve(await update(list[+b.dataset.i], p, blob)); return; }
+        if (e.target.closest("[data-new]")) { close(); resolve(await add(p, blob)); return; }
+        if (e.target === o || e.target.closest(".al-x")) { close(); resolve({ result: "cancelled", p }); }
+      });
+    });
+  }
+
+  const fmtTime = (t) => { const [h, m] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${pad(m)} ${h < 12 ? "am" : "pm"}`; };
+
+  /* Result card with Undo / View / Edit. */
+  function toast({ title, lines = [], alertId, entry }) {
+    document.getElementById("scToast")?.remove();
+    const el = document.createElement("div");
+    el.id = "scToast"; el.className = "sc-toast"; el.setAttribute("role", "status");
+    el.innerHTML = `<div class="sc-t-head"><span class="sc-t-ico">📷</span><b>${esc(title)}</b><button type="button" class="sc-t-x" aria-label="Close">✕</button></div>
+      ${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+      <div class="sc-t-acts"><button type="button" data-undo>Undo</button>${alertId && window.plnrBanks ? `<button type="button" data-view>View</button>` : ""}${entry?.id && window.plnrEditTx ? `<button type="button" data-edit>Edit</button>` : ""}</div>`;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add("on"));
+    window.plnrBuzz?.(14);
+    const close = () => { el.classList.remove("on"); setTimeout(() => el.remove(), 300); };
+    let timer = setTimeout(close, 9000);
+    el.addEventListener("pointerenter", () => clearTimeout(timer));
+    el.addEventListener("click", (e) => {
+      if (e.target.closest(".sc-t-x")) return close();
+      if (e.target.closest("[data-undo]")) { close(); undo(); return; }
+      if (e.target.closest("[data-view]")) { close(); window.plnrBanks.openTx(alertId); return; }
+      if (e.target.closest("[data-edit]")) { close(); window.plnrEditTx(entry.kind, entry.id); }
+    });
+  }
+
+  /* ═════════════ 5. Reading the picture ═════════════ */
+  let tessLoading = null;
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return tessLoading ||= new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      s.onload = () => res(window.Tesseract); s.onerror = () => { tessLoading = null; rej(new Error("network")); };
+      document.head.appendChild(s);
+    });
+  }
+  function busy(on, msg = "Reading the screenshot…") {
+    let el = document.getElementById("scBusy");
+    if (!on) { el?.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "scBusy"; el.className = "sc-busy"; document.body.appendChild(el); }
+    el.innerHTML = `<span class="sc-spin"></span>${esc(msg)}`;
+  }
+  async function scanFile(file) {
+    if (!file) return;
+    busy(true);
+    try {
+      const blob = await window.plnrShots?.shrink?.(file).catch(() => file) || file;
+      const T = await loadTesseract();
+      busy(true, "Reading the screenshot… (first time takes a moment)");
+      // "Sparse text" suits app screens: big amount, scattered labels.
+      const w = await T.createWorker("eng");
+      await w.setParameters({ tessedit_pageseg_mode: "11" });
+      const { data } = await w.recognize(file);
+      await w.terminate();
+      busy(false);
+      return await handle(data.text || "", blob);
+    } catch (e) {
+      busy(false);
+      card({ title: "Couldn't read the screenshot", body: /network/.test(String(e?.message)) ? "The reader needs the internet the first time. Your screenshot isn't uploaded." : "Try another screenshot.", tone: "warn" });
+    }
+  }
+  function pickImage() {
+    if (app?.scanImage) { app.scanImage(); return; }        // phone: its own picker + ML Kit
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
+    inp.onchange = async () => { for (const f of inp.files || []) await scanFile(f); };
+    inp.click();
+  }
+
+  /* Android: screenshots shared to plnr. (or picked) arrive read by ML Kit. */
+  const b64ToBlob = (b64) => { try { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: "image/jpeg" }); } catch { return null; } };
+  let taking = false;
+  async function takeShared() {
+    if (!app?.takeShared || taking) return;
+    taking = true;
+    try {
+      let list = [];
+      try { list = JSON.parse(app.takeShared() || "[]"); } catch {}
+      for (const s of list) {
+        if (s.error) { card({ title: "Couldn't read the screenshot", body: "Try sharing it again.", tone: "warn" }); continue; }
+        await handle(s.text || "", s.thumb ? b64ToBlob(s.thumb) : null);
+      }
+    } finally { taking = false; }
+  }
+  window.addEventListener("plnr-android", (e) => {
+    if (e.detail?.event === "sharedScreenshot") setTimeout(takeShared, 200);
+    if (e.detail?.event === "scanBusy") busy(e.detail.value === "on");
+  });
+
+  /* Buttons: "Scan screenshot" in the + menu; 📷 on a category page. */
+  function addButtons() {
+    const menu = document.getElementById("fabMenu");
+    if (menu && !document.getElementById("fabScan")) {
+      const b = document.createElement("div");
+      b.className = "fab-option scan"; b.id = "fabScan"; b.innerHTML = `<span class="fo-icon">📷</span> Scan screenshot`;
+      b.addEventListener("click", () => { document.getElementById("fab")?.click(); setTimeout(pickImage, 120); });
+      menu.appendChild(b);
+    }
+  }
+  document.addEventListener("click", (e) => {
+    const head = e.target.closest?.(".cp-head");
+    if (head && !head.querySelector(".cp-scan")) return;
+  }, true);
+  new MutationObserver(() => {
+    const h = document.querySelector(".cp-page .cp-head");
+    if (h && !h.querySelector(".cp-scan")) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "cp-scan"; b.setAttribute("aria-label", "Scan a payment screenshot"); b.textContent = "📷";
+      b.addEventListener("click", pickImage);
+      h.appendChild(b);
+    }
+  }).observe(document.body, { childList: true });
+
+  window.plnrScan = { parse, handle, findMatches, pick: pickImage, scanFile, takeShared };
+  function init() { addButtons(); takeShared(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") takeShared(); });
+})();

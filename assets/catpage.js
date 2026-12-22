@@ -104,7 +104,7 @@
     const d = parseDesc(t.desc);
     const al = alertFor(t);
     const inc = t.kind === "income";
-    const time = al ? new Date(al.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
+    const time = al ? new Date(al.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : t.info?.time ? new Date("2000-01-01T" + t.info.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
     const bank = d.bank || al?.bank || "";
     const rows = [
       [inc ? "From" : "Paid to", d.name || "—"],
@@ -113,9 +113,11 @@
       ["Type", inc ? "Income · one-time" : "Expense · one-time"],
       d.upi || al ? ["Method", "UPI" + (al?.app && al.app !== "Bank SMS" ? " · " + al.app : "")] : null,
       bank ? [inc ? "Into bank" : "From bank", bank + (al?.acct ? " ••" + al.acct : "")] : null,
-      al?.ref ? ["UPI ref", al.ref] : null,
-      !d.upi && t.desc ? ["Note", t.desc] : null,
-      ["Added", d.upi ? "Automatically (Auto-track)" : "By you"],
+      al?.ref || t.info?.ref ? ["UPI ref", al?.ref || t.info.ref] : null,
+      t.info?.vpa ? ["UPI ID", t.info.vpa] : null,
+      t.info?.phone ? ["Phone", t.info.phone] : null,
+      t.info?.note || t.note ? ["Note", t.info?.note || t.note] : (!d.upi && t.desc ? ["Note", t.desc] : null),
+      ["Added", t.info?.source === "screenshot" ? "From a screenshot" : d.upi ? "Automatically (Auto-track)" : "By you"],
     ].filter(Boolean);
     const o = document.createElement("div");
     o.id = "cpCard";
@@ -132,6 +134,7 @@
           <button type="button" class="cp-x" aria-label="Close">✕</button>
         </div>
         <dl class="cp-dl">${rows.filter(([k]) => k !== (inc ? "From" : "Paid to")).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        <div class="cp-shot" hidden></div>
         <div class="cp-actions">
           ${al?.ref ? `<button type="button" class="cp-btn cp-copy">Copy UPI ref</button>` : ""}
           ${canEdit ? `<button type="button" class="cp-btn primary cp-edit">Edit</button>` : ""}
@@ -139,6 +142,16 @@
       </div>`;
     document.body.appendChild(o);
     requestAnimationFrame(() => o.classList.add("open"));
+    // "View screenshot": kept on this device, by entry id (or its alert's id)
+    (async () => {
+      const rec = (await window.plnrShots?.get?.(t.id)) || (al ? await window.plnrShots?.get?.(al.id) : null);
+      const box = o.querySelector(".cp-shot");
+      if (!rec?.blob || !box) return;
+      const url = URL.createObjectURL(rec.blob);
+      box.hidden = false;
+      box.innerHTML = `<button type="button" class="cp-shotbtn"><img src="${url}" alt="Payment screenshot"><span>View screenshot</span></button>`;
+      box.querySelector("button").onclick = () => { const big = document.createElement("div"); big.className = "tx-big"; big.innerHTML = `<img src="${url}" alt="Payment screenshot">`; big.onclick = () => big.remove(); document.body.appendChild(big); };
+    })();
     const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
     o.querySelector(".cp-x").addEventListener("click", close);
     o.addEventListener("click", (e) => { if (e.target === o) close(); });

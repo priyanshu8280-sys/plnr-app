@@ -58,6 +58,12 @@
     if (!s.on) return;
     let list = [];
     try { list = JSON.parse(app.takePayments() || "[]"); } catch { list = []; }
+    // Already added from a screenshot (same UPI ref, or same amount within 15 min): don't add it twice.
+    try {
+      const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
+      list = list.filter((p) => !known.some((a) => (a.ref && p.ref && String(a.ref).toUpperCase() === String(p.ref).toUpperCase())
+        || (a.source === "screenshot" && a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= 15 * 60000)));
+    } catch {}
     if (!list.length) return;
     // Self transfers: your own name on the other side, or both halves of a move between your banks
     // (look in this batch and in recent alerts: the other half may have arrived earlier).

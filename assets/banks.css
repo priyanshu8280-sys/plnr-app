@@ -1,0 +1,152 @@
+/* Banks beside Budget */
+#bankRail{grid-area:banks;padding:14px}
+.br-head{display:flex;justify-content:space-between;align-items:baseline;font-size:.74rem;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);margin-bottom:8px}
+.br-head b{font-size:.95rem;color:var(--text);letter-spacing:0;text-transform:none}
+.br-list{display:grid;gap:4px}
+.br-row{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;width:100%;padding:8px;border:0;border-radius:12px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .15s ease,transform .12s ease}
+.br-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.br-row:active{transform:scale(.97)}
+.br-ico{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:.8rem;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.br-row.risk .br-ico{background:#f59e0b22;color:#f59e0b}.br-row.frozen .br-ico{background:#ef444422;color:#ef4444}.br-row.frozen{opacity:.65}
+.br-name{font-size:.86rem;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.br-name small{display:block;color:var(--text-3);font-size:.7rem}
+.br-bal{font-weight:700;font-size:.86rem;text-align:right;white-space:nowrap}
+.br-tag{display:block;font-size:.66rem;font-weight:500}.br-tag.risk{color:#f59e0b}.br-tag.frozen{color:#ef4444}
+.br-empty{border:0;background:transparent;color:var(--accent);font:inherit;padding:6px 0;cursor:pointer}
+/* Phones and mid widths: a row of chips you swipe */
+@media (max-width:65.99rem){
+  .br-list{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;scrollbar-width:none}
+  .br-list::-webkit-scrollbar{display:none}
+  .br-row{flex:0 0 auto;grid-template-columns:28px auto;grid-template-rows:auto auto;width:auto;min-width:132px;scroll-snap-align:start;border:1px solid var(--border)}
+  .br-row .br-ico{grid-row:1/3}
+  .br-row .br-bal{text-align:left}
+}
+/* Grid placement: Today across the top, banks on the right (they replace the Bank accounts card) */
+.br-head{width:100%;border:0;background:transparent;font:inherit;cursor:pointer;padding:0;text-align:left}
+.br-split{font-family:Geist Mono,monospace;font-size:10px;color:var(--text-3);margin:-2px 0 10px;line-height:1.5}
+.br-split i{font-style:normal}.br-split .risk{color:#f59e0b}.br-split .frozen{color:#ef4444}
+:root body .main:has(#bankRail) #accCard{display:none}
+:root body .main:has(#bankRail):has(#todayCard){grid-template-areas:"hero" "today" "income" "expenses" "banks" "charts" "breakdown" "history"}
+@media (min-width:44rem){
+  :root body .main:has(#bankRail):has(#todayCard){grid-template-areas:"today today" "hero banks" "income expenses" "charts charts" "breakdown breakdown" "history history"}
+  #todayCard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:stretch;gap:12px}
+  #todayCard .td-head{flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;margin:0 6px 0 4px;min-width:96px}
+  #todayCard .td-streak{margin-left:0}
+  #todayCard .td-tiles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  #todayCard .td-add{width:auto;margin:0;padding:0 18px;flex-direction:column;gap:4px;min-width:120px}
+}
+@media (min-width:66rem){
+  :root body .main:has(#bankRail):has(#todayCard){grid-template:"today today today" auto "hero charts banks" auto "income breakdown banks" auto "expenses breakdown banks" 1fr "history history history" auto / minmax(0,5fr) minmax(0,8fr) minmax(220px,3fr)}
+  #bankRail{align-self:stretch}
+  #bankRail .br-list{max-height:none}
+}
+html.no-accounts #bankRail{display:none}
+
+/* A bank's own page: plnr's own hero, cards and rows, laid out as a dashboard */
+.bank-page{position:fixed;inset:0;z-index:70;background:var(--bg);overflow:auto;transform:translateX(100%);transition:transform .32s cubic-bezier(.2,.9,.3,1);overscroll-behavior:contain}
+.bank-page.open{transform:none}
+.bp-header{gap:12px}
+.bp-title{flex:1;min-width:0}.bp-title b{display:block;font-family:Instrument Serif,serif;font-size:22px;font-weight:400;line-height:1.1}.bp-title small{font-family:Geist Mono,monospace;font-size:11px;color:var(--text-3)}
+.bp-month{display:flex;align-items:center;gap:8px;font-family:Geist Mono,monospace;font-size:12px;white-space:nowrap}
+.bp-month .icon-btn:disabled{opacity:.3}
+.bp-main{max-width:1280px;margin:0 auto;display:grid!important;gap:12px;grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"hero" "chart" "apps" "list"!important;padding:14px 16px calc(32px + var(--safe-b,0px))}
+.bp-hero{grid-area:hero;margin:0!important}
+.bp-chartcard{grid-area:chart}.bp-apps{grid-area:apps}.bp-listcard{grid-area:list}
+.bp-main>.card{margin:0;padding:16px}
+.bp-selfnote{margin-top:12px;font-family:Geist Mono,monospace;font-size:11px;color:var(--text-3)}
+.bp-legend{display:flex;gap:14px;font-family:Geist Mono,monospace;font-size:10px;color:var(--text-3);margin:-4px 0 6px;justify-content:flex-end}
+.bp-legend span::before{content:"";display:inline-block;width:14px;height:2px;margin-right:6px;vertical-align:middle;border-radius:2px}
+.bp-legend .in::before{background:var(--accent)}.bp-legend .out::before{background:var(--text-3)}
+.bp-chart{width:100%;height:auto;display:block}
+.bp-grid{stroke:var(--border);stroke-width:1}
+.bp-tick{fill:var(--text-3);font-family:Geist Mono,monospace;font-size:10px}
+.bp-lin{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.bp-lout{fill:none;stroke:var(--text-3);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;opacity:.8}
+.bp-appwrap{display:flex;align-items:center;gap:16px}
+.bp-ring{width:100%;height:100%;display:block}
+.bp-apps .donut-legend{margin-top:4px}
+.bp-apps .leg-item{font-family:Geist Mono,monospace;font-size:11px}
+.bp-ringn{fill:var(--text);font-family:Instrument Serif,serif;font-size:26px}.bp-ringl{fill:var(--text-3);font-family:Geist Mono,monospace;font-size:9px}
+.bp-applist{flex:1;display:grid;gap:8px}
+.bp-app{display:flex;align-items:center;gap:8px;font-family:Geist Mono,monospace;font-size:12px}.bp-app b{margin-left:auto;font-weight:500}
+.bp-listcard{padding:0!important;overflow:hidden}
+.bp-listhead{cursor:default;align-items:flex-end}
+.bp-chips{display:flex;gap:6px}
+.bp-rows{padding:0 16px 14px}
+.bp-entry.self .entry-amt{color:var(--text-3)}
+@media (min-width:44rem){
+  .bp-main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;grid-template-areas:"hero apps" "chart chart" "list list"!important}
+}
+@media (min-width:66rem){
+  .bp-main{grid-template-columns:minmax(0,5fr) minmax(0,7fr)!important;grid-template-areas:"hero chart" "apps list" "apps list"!important;align-items:start}
+  .bp-apps{position:sticky;top:84px}
+  .bp-hero,.bp-chartcard{align-self:stretch}
+  .bp-chartcard{display:flex;flex-direction:column}.bp-chartcard .bp-chart{flex:1}
+}
+.bp-entry{cursor:pointer;border-radius:12px;transition:background .15s ease}
+.bp-entry:hover{background:color-mix(in srgb,var(--text) 4%,transparent)}
+
+/* Glass panels (the look of the payment card), used for every box on the bank page and the banks list */
+.bp-main>.card,#bankRail,.tx-card{border:1px solid color-mix(in srgb,var(--text) 10%,transparent)!important;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 12%,transparent),transparent 55%),color-mix(in srgb,var(--surface) 78%,transparent)!important;
+  -webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 18%,transparent),var(--shadow)!important;border-radius:20px!important}
+
+/* A payment's details */
+.tx-card{width:min(420px,92vw);max-height:90vh;overflow:auto;overscroll-behavior:contain;text-align:left;padding:18px 20px;display:grid;gap:18px}
+.tx-card.has-shot{width:min(860px,94vw);grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+@media (max-width:44rem){.tx-card.has-shot{grid-template-columns:1fr}}
+.tx-card.in{background:linear-gradient(160deg,color-mix(in srgb,#22c55e 14%,transparent),transparent 55%),color-mix(in srgb,var(--surface) 80%,transparent)!important}
+.tx-info{min-width:0;text-align:center}
+.tx-top{display:flex;justify-content:center;align-items:center;gap:10px;position:relative}
+.tx-topacts{position:absolute;right:0;top:0;display:flex;gap:4px}
+.tx-cam{border:1px solid var(--border);background:color-mix(in srgb,var(--surface) 60%,transparent);border-radius:10px;width:34px;height:34px;font-size:15px;cursor:pointer}
+.tx-cam:hover{border-color:var(--accent)}
+.tx-ico{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;font-size:20px;background:color-mix(in srgb,var(--text) 8%,transparent)}
+.tx-card.in .tx-ico{background:#22c55e22;color:#22c55e}.tx-card.self .tx-ico{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.tx-kind{margin-top:14px;font-family:Geist Mono,monospace;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:var(--text-3)}
+.tx-amt{font-family:Instrument Serif,serif;font-size:52px;line-height:1.05;color:var(--text)}
+.tx-card.in .tx-amt{color:#22c55e}
+.tx-who{font-family:Geist Mono,monospace;font-size:1rem;color:var(--text-2);margin:6px 0 16px}
+.tx-rows{border-top:1px solid var(--border);margin-bottom:8px;text-align:left}
+.tx-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--border);font-family:Geist Mono,monospace;font-size:12.5px}
+.tx-row span{color:var(--text-3);min-width:110px}.tx-row b{font-weight:500;color:var(--text);flex:1;text-align:right;word-break:break-all}
+.tx-copy{border:0;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent);border-radius:8px;padding:4px 9px;font:inherit;font-size:11px;cursor:pointer}
+.tx-shot{display:flex;flex-direction:column;gap:8px;min-width:0}
+.tx-thumb{display:block;flex:1;width:100%;padding:0;border:1px solid var(--border);border-radius:16px;overflow:hidden;background:color-mix(in srgb,var(--text) 4%,transparent);cursor:zoom-in;max-height:72vh}
+.tx-thumb img{display:block;width:100%;height:100%;object-fit:contain;object-position:top}
+.tx-shot-acts{display:flex;justify-content:center;gap:16px}
+.tx-big{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.86);display:grid;place-items:center;padding:16px;cursor:zoom-out}
+.tx-big img{max-width:100%;max-height:100%;border-radius:12px}
+
+/* Banks dropdown */
+.br-dd{position:relative;margin-bottom:6px}
+.br-ddbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--text) 10%,transparent);background:color-mix(in srgb,var(--surface) 60%,transparent);color:var(--text);font-family:Geist Mono,monospace;font-size:12px;letter-spacing:.5px;text-transform:uppercase;cursor:pointer}
+.br-ddbtn small{color:var(--text-3);text-transform:none}
+.br-ddbtn i{font-style:normal;color:var(--text-3);transition:transform .2s ease}
+.br-ddbtn[aria-expanded=true] i{transform:rotate(180deg)}
+.br-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;display:grid;gap:2px;padding:6px;border-radius:14px;border:1px solid color-mix(in srgb,var(--text) 12%,transparent);
+  background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:var(--shadow);
+  opacity:0;transform:translateY(-6px) scale(.98);pointer-events:none;transition:opacity .18s ease,transform .18s ease;max-height:60vh;overflow:auto}
+.br-menu.open{opacity:1;transform:none;pointer-events:auto}
+.br-opt{display:flex;justify-content:space-between;gap:10px;padding:9px 10px;border:0;border-radius:10px;background:transparent;color:var(--text);font-family:Geist Mono,monospace;font-size:12px;cursor:pointer;text-align:left}
+.br-opt:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.br-opt.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.br-opt small{color:var(--text-3)}.br-opt b{font-weight:500}
+.br-opt.manage{color:var(--accent);border-top:1px solid var(--border);border-radius:0 0 10px 10px;margin-top:4px}
+.br-total{font-family:Instrument Serif,serif;font-size:32px;line-height:1.1;margin:6px 2px 2px}
+.br-one{margin:8px 2px 10px}.br-one small{font-family:Geist Mono,monospace;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-3)}
+.br-onebal{font-family:Instrument Serif,serif;font-size:40px;line-height:1.05}
+.br-one.frozen .br-onebal{color:#ef4444}
+.br-io{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.br-io>div{padding:10px;border-radius:12px;background:color-mix(in srgb,var(--surface) 55%,transparent);border:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+.br-io small{display:block;font-family:Geist Mono,monospace;font-size:9.5px;letter-spacing:1px;text-transform:uppercase;color:var(--text-3)}
+.br-io b{display:block;font-family:Geist Mono,monospace;font-size:14px;font-weight:500;margin-top:3px}.br-io b.in,.br-pay b.in{color:#22c55e}
+.br-recent{display:grid;gap:2px}
+.br-pay{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:7px 4px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.br-pay:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.br-payico{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-size:12px;background:color-mix(in srgb,var(--text) 8%,transparent)}
+.br-payico.in{background:#22c55e22;color:#22c55e}.br-payico.self{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.br-paywho{font-size:.82rem;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.br-paywho small{display:block;font-family:Geist Mono,monospace;font-size:10px;color:var(--text-3)}
+.br-pay b{font-family:Geist Mono,monospace;font-size:12px;font-weight:500}
+.br-open{width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--accent) 50%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--accent);font-family:Geist Mono,monospace;font-size:12px;cursor:pointer}
+@media (max-width:65.99rem){.br-recent,.br-io{display:none}.br-one{margin:4px 2px}}

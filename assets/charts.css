@@ -1,0 +1,20 @@
+/* Redrawn charts */
+.donut-wrap.pc-on #pieChart{opacity:0!important;pointer-events:none}
+.donut-wrap.pc-on{width:190px;height:190px}
+.pc-ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.pc-track{fill:none;stroke:color-mix(in srgb,var(--text) 8%,transparent);stroke-width:16}
+.pc-left,.pc-spent{fill:none;stroke-width:16;stroke-linecap:butt}
+.pc-left{stroke:var(--accent);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent) 45%,transparent))}
+.pc-spent{stroke:color-mix(in srgb,var(--text) 32%,transparent)}
+.pc-draw{animation:pc-ring 1.1s cubic-bezier(.2,.9,.3,1) both}
+.pc-spent.pc-draw{animation-delay:.25s}
+@keyframes pc-ring{from{stroke-dasharray:0 var(--C)}to{stroke-dasharray:var(--len) var(--C)}}
+.pc-today{fill:var(--accent);animation:pc-blink 2s ease-in-out infinite}
+@keyframes pc-blink{50%{opacity:.35}}
+.donut-wrap.pc-on .donut-center-val{animation:pc-pop .7s .35s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pc-pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+
+@media (prefers-reduced-motion: reduce){.pc-today{animation:none}}
+
+/* Breakdowns in their own card, lower down */
+#bdCard{grid-area:breakdown!important}
