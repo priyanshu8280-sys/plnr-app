@@ -167,5 +167,27 @@
     last = { key, at: now };
   }, true);
 
+  /* A visible way in: every opened category row gets "See all transactions ›" (double-tap still works). */
+  function addSeeAll() {
+    document.querySelectorAll("[data-transaction-group]").forEach((head) => {
+      const group = head.parentElement;
+      const items = group?.querySelector(".expense-cat-items, [class*='cat-items']");
+      if (!items || items.querySelector(".cp-see")) return;
+      const key = head.dataset.transactionGroup;
+      const [ym, kind] = key.split(":");
+      const nameEl = head.querySelector(".expense-cat-title > span:last-child, [class*='cat-title'] > span:last-child");
+      const category = nameEl ? [...nameEl.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim() : key.split(":").slice(3).join(":");
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "cp-see";
+      b.textContent = `See all ${category} transactions ›`;
+      b.addEventListener("click", (e) => { e.stopPropagation(); openPage(kind === "income" ? "income" : "expense", category, ym); });
+      items.appendChild(b);
+    });
+  }
+  let queued = false;
+  const watch = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; addSeeAll(); }); };
+  const hook = () => ["expenseList", "incomeList"].forEach((id) => { const el = document.getElementById(id); if (el && !el._cpSee) { el._cpSee = true; new MutationObserver(watch).observe(el, { childList: true, subtree: true }); } });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { hook(); watch(); }); else { hook(); watch(); }
+
   window.plnrOpenCategory = openPage;
 })();

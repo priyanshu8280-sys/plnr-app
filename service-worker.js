@@ -1,5 +1,5 @@
-﻿const CACHE_PREFIX = "plnr-local-shell";
-const CACHE_VERSION = "v28";
+const CACHE_PREFIX = "plnr-local-shell";
+const CACHE_VERSION = "c-c85f81e1a3";
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   "./",

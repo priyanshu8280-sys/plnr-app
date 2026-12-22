@@ -33,6 +33,25 @@
 
   function bankLabel(p) { return p.bank ? p.bank + (p.acct ? " ••" + String(p.acct).slice(-4) : "") : ""; }
 
+  const GENERIC = new Set(["", "Other", "One-time", "Self transfer"]);
+  const partyOf = (desc) => { const m = /^UPI~.*?---\s*(.+)$/.exec(desc || ""); return m ? m[1].trim().toLowerCase() : ""; };
+
+  /** The category you last gave this person/shop (any month), e.g. you once set "Zomato" to Food. */
+  function learnedCategory(kind, party) {
+    const key = String(party || "").trim().toLowerCase();
+    if (!key || /^unknown/.test(key)) return "";
+    const past = (window.plnrTxList?.() || []).filter((t) => t.kind === kind && partyOf(t.desc) === key && !GENERIC.has(t.category || ""));
+    past.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    return past[0]?.category || "";
+  }
+
+  /** Money moved between your own two banks: a debit and a credit of the same amount, different banks, within 15 min. */
+  function transferPartner(p, pool) {
+    if (!p.bank) return null;
+    return pool.find((q) => q !== p && q.kind !== p.kind && q.bank && q.bank !== p.bank
+      && Math.abs((+q.amount || 0) - (+p.amount || 0)) < 0.005 && Math.abs((q.time || 0) - (p.time || 0)) <= 15 * 60000) || null;
+  }
+
   function collect() {
     if (typeof window.plnrAddTx !== "function") return;
     const s = status();
@@ -40,11 +59,28 @@
     let list = [];
     try { list = JSON.parse(app.takePayments() || "[]"); } catch { list = []; }
     if (!list.length) return;
+    // Self transfers: look in this batch and in recent alerts (the other half may have arrived earlier).
+    let recent = [];
+    try { recent = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]").filter((a) => Date.now() - a.time < 86400000); } catch {}
+    const selfPairs = [];
+    for (const p of list) {
+      const q = transferPartner(p, [...list, ...recent]);
+      if (q) { p.selfTransfer = true; if (!list.includes(q)) selfPairs.push(q); }
+    }
+    if (selfPairs.length && window.plnrEachTx) {
+      window.plnrEnsureCategory?.("income", "Self transfer"); window.plnrEnsureCategory?.("expense", "Self transfer");
+      window.plnrEachTx((t, kind) => {
+        const hit = selfPairs.find((q) => q.kind === kind && Math.abs(q.amount - t.amount) < 0.005 && /^UPI~/.test(t.desc || "")
+          && t.date === (() => { const d = new Date(q.time); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })() && GENERIC.has(t.category || ""));
+        if (hit && t.category !== "Self transfer") { t.category = "Self transfer"; return true; }
+        return false;
+      });
+    }
     const entries = list.map((p) => {
       const d = new Date(p.time || Date.now());
       const inc = p.kind === "income";
       // Money received is one-time income (unless it looks like salary / business); payments keep their guessed category.
-      const guessed = guessCategory(inc ? "income" : "expense", p.party);
+      const guessed = p.selfTransfer ? "Self transfer" : (learnedCategory(inc ? "income" : "expense", p.party) || guessCategory(inc ? "income" : "expense", p.party));
       const fallback = inc ? "One-time" : "Other";
       return {
         kind: inc ? "income" : "expense",
@@ -53,7 +89,7 @@
         // Format asked for: UPI~BANK NAME--- who I paid / who paid me
         desc: `UPI~${p.bank || (p.app && p.app !== "Bank SMS" ? p.app : "Bank")}--- ${p.party || (inc ? "Unknown sender" : "Unknown")}`,
         category: guessed || fallback,
-        addCategory: !guessed,
+        addCategory: !guessed || p.selfTransfer,
       };
     });
     const added = window.plnrAddTx(entries);
@@ -208,5 +244,16 @@
   });
   window.addEventListener("plnr-android", (e) => { if (e.detail?.event === "payments") setTimeout(collect, 300); });
   document.addEventListener("click", (e) => { if (e.target.closest?.("#settingsBtn")) setTimeout(refreshRow, 50); });
-  document.addEventListener("DOMContentLoaded", () => { addRow(); setTimeout(collect, 1200); });
+  /* Health check: Auto-track was on, but Android took its access away (app data cleared, update, OS cleanup).
+     Say so loudly instead of silently missing payments. Once per day at most. */
+  function healthCheck() {
+    const s = status();
+    if (!s.on || s.access) return;
+    const key = "plnr-pay-warned", today = new Date().toDateString();
+    if (localStorage.getItem(key) === today) return;
+    localStorage.setItem(key, today);
+    card({ title: "Auto-track has stopped", body: "Android turned off plnr.'s notification access, so payments aren't being added. Tap to turn it back on.", tone: "warn", onTap: explainAccess });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => { addRow(); setTimeout(collect, 1200); setTimeout(healthCheck, 2500); });
 })();

@@ -6,7 +6,9 @@
   const CLIENT_ID = "463096617808-2i6hr6u6mim3iodlt7f24rtuc15k1t73.apps.googleusercontent.com"; // Web client (public id)
   const SCOPE = "openid email profile https://www.googleapis.com/auth/drive.appdata";
   const FILE = "plnr-data.json";
-  const SYNC_KEYS = ["plnr-v5", "plnr-tasks-v1", "plnr-profile-v1", "plnr-alerts-v1"];
+  const SYNC_KEYS = ["plnr-v5", "plnr-tasks-v1", "plnr-profile-v1", "plnr-alerts-v1", "plnr-deleted-v1"];
+  const DEL = "plnr-deleted-v1";          // {id: deletedAt} so deletions reach other devices (and aren't merged back)
+  const KEEP_DELETED = 120 * 86400000;
   const META = "plnr-sync-v1";            // {email, name, fileId, syncedAt, changedAt}
   const app = window.PlnrAndroid && typeof window.PlnrAndroid.googleAuth === "function" ? window.PlnrAndroid : null;
   const card = (o) => window.plnrNotify?.show(o);
@@ -14,16 +16,63 @@
   const meta = () => { try { return JSON.parse(localStorage.getItem(META) || "{}"); } catch { return {}; } };
   const setMeta = (m) => origSet.call(localStorage, META, JSON.stringify({ ...meta(), ...m }));
 
-  /* ── Notice local changes (any plnr data key written) ── */
+  /* ── Entry ids per data key (to notice deletions) ── */
+  function idsOf(k, str) {
+    const out = new Set();
+    let v; try { v = str ? JSON.parse(str) : null; } catch { return out; }
+    if (!v) return out;
+    if (k === "plnr-v5") {
+      for (const m of Object.values(v.months || {})) for (const t of [...(m.incomes || []), ...(m.expenses || [])]) if (t?.id != null) out.add(String(t.id));
+      for (const t of [...(v.fixedIncomes || []), ...(v.fixedExpenses || [])]) if (t?.id != null) out.add(String(t.id));
+    } else if (Array.isArray(v)) for (const t of v) if (t?.id != null) out.add(String(t.id));
+    return out;
+  }
+  const ID_KEYS = ["plnr-v5", "plnr-tasks-v1", "plnr-alerts-v1"];
+  const deleted = () => { try { return JSON.parse(localStorage.getItem(DEL) || "{}"); } catch { return {}; } };
+  function noteDeleted(ids) {
+    if (!ids.length) return;
+    const d = deleted(), now = Date.now();
+    for (const id of ids) d[id] = now;
+    for (const [id, t] of Object.entries(d)) if (now - t > KEEP_DELETED) delete d[id];
+    origSet.call(localStorage, DEL, JSON.stringify(d));
+  }
+
+  /* ── Notice local changes (any plnr data key written or removed) ── */
   const origSet = Storage.prototype.setItem;
+  const origRemove = Storage.prototype.removeItem;
+  const origClear = Storage.prototype.clear;
   let applying = false, pushTimer = 0;
-  Storage.prototype.setItem = function (k, v) {
-    const before = this === localStorage && SYNC_KEYS.includes(k) ? localStorage.getItem(k) : null;
-    origSet.call(this, k, v);
-    if (this === localStorage && SYNC_KEYS.includes(k) && !applying && before !== String(v)) {
-      setMeta({ changedAt: Date.now() });
-      if (meta().email) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync("push"), 4000); }
+  function changed(k, before, after) {
+    if (ID_KEYS.includes(k)) {
+      const now = idsOf(k, after);
+      noteDeleted([...idsOf(k, before)].filter((id) => !now.has(id)));
     }
+    setMeta({ changedAt: Date.now() });
+    if (meta().email) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync("push"), 4000); }
+  }
+  Storage.prototype.setItem = function (k, v) {
+    const watch = this === localStorage && SYNC_KEYS.includes(k) && !applying;
+    const before = watch ? localStorage.getItem(k) : null;
+    origSet.call(this, k, v);
+    if (watch && before !== String(v)) changed(k, before, String(v));
+  };
+  Storage.prototype.removeItem = function (k) {
+    const watch = this === localStorage && SYNC_KEYS.includes(k) && k !== DEL && !applying;
+    const before = watch ? localStorage.getItem(k) : null;
+    origRemove.call(this, k);
+    if (watch && before != null) changed(k, before, null);
+  };
+  Storage.prototype.clear = function () {
+    if (this === localStorage && !applying) {
+      const ids = []; for (const k of ID_KEYS) ids.push(...idsOf(k, localStorage.getItem(k)));
+      const m = localStorage.getItem(META);
+      origClear.call(this);
+      if (m) origSet.call(this, META, m);
+      noteDeleted(ids); setMeta({ changedAt: Date.now() });
+      if (meta().email) { clearTimeout(pushTimer); pushTimer = setTimeout(() => sync("push"), 4000); }
+      return;
+    }
+    origClear.call(this);
   };
 
   /* ── Access token ── */
@@ -129,6 +178,19 @@
       const a = parse(older[k], null), b = parse(newer[k], null);
       if (Array.isArray(a) && Array.isArray(b)) out[k] = JSON.stringify(byId(a, b));
     }
+    // Deletions from either device win over the copy that still has the entry.
+    const gone = { ...parse(older[DEL], {}), ...parse(newer[DEL], {}) };
+    const now = Date.now();
+    for (const [id, t] of Object.entries(gone)) if (now - t > KEEP_DELETED) delete gone[id];
+    const live = (x) => !(x && x.id != null && gone[String(x.id)]);
+    const v5 = parse(out["plnr-v5"], null);
+    if (v5) {
+      for (const m of Object.values(v5.months || {})) { if (m.incomes) m.incomes = m.incomes.filter(live); if (m.expenses) m.expenses = m.expenses.filter(live); }
+      for (const k of ["fixedIncomes", "fixedExpenses"]) if (Array.isArray(v5[k])) v5[k] = v5[k].filter(live);
+      out["plnr-v5"] = JSON.stringify(v5);
+    }
+    for (const k of ["plnr-tasks-v1", "plnr-alerts-v1"]) { const a = parse(out[k], null); if (Array.isArray(a)) out[k] = JSON.stringify(a.filter(live)); }
+    out[DEL] = JSON.stringify(gone);
     return out;
   }
 
@@ -285,9 +347,22 @@
   }
 
   window.plnrSync = { signIn, signOut, sync, meta };
+  /* Not signed in and there is real data: the data lives only on this device. Nudge (at most weekly). */
+  function backupNudge() {
+    if (meta().email) return;
+    let n = 0;
+    try { const v = JSON.parse(localStorage.getItem("plnr-v5") || "{}"); for (const m of Object.values(v.months || {})) n += (m.incomes?.length || 0) + (m.expenses?.length || 0); } catch {}
+    if (n < 3) return;
+    const key = "plnr-backup-nudge", last = +localStorage.getItem(key) || 0;
+    if (Date.now() - last < 7 * 86400000) return;
+    origSet.call(localStorage, key, String(Date.now()));
+    card({ title: "Your data is only on this device", body: `${n} entries would be lost if this app's data is cleared. Tap to back up to Google (free, private).`, tone: "warn", onTap: signIn });
+  }
+
   function init() {
     addRow();
     if (meta().email) setTimeout(() => sync("both"), 1500);
+    else setTimeout(backupNudge, 6000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && meta().email) sync("both"); });

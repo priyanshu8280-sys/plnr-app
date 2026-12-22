@@ -46,3 +46,4 @@ html.cp-lock,html.cp-lock body{overflow:hidden}
 #cpCard .cp-card-top,#cpCard .cp-dl,#cpCard .cp-actions{width:100%}
 #cpCard .cp-card-top{justify-content:flex-start}
 .cp-btn{white-space:nowrap}
+.cp-see{display:block;width:100%;margin:4px 0 6px;padding:10px 12px;border:0;border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent);font:600 .8rem Geist,system-ui,sans-serif;text-align:center}

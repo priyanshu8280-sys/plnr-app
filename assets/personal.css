@@ -373,3 +373,12 @@ body:has(#fabMenu.open) #fab::after { animation: none; opacity: 0; }
 .pay-sms{display:grid;gap:6px;text-align:left;margin:12px 0 4px;padding:12px;border-radius:14px;background:color-mix(in srgb,var(--accent,#8b5cf6) 14%,transparent);font-size:.82rem}
 .pay-sms span{opacity:.85;line-height:1.4}
 .pay-sms button{justify-self:start;margin-top:4px;padding:8px 14px;border:0;border-radius:999px;background:var(--accent,#8b5cf6);color:#fff;font:inherit;font-weight:600}
+
+/* Phone header: Settings already has "Install app", so the header keeps 3 buttons;
+   buttons and month arrows get finger-sized (44px) touch areas without looking bigger. */
+@media (max-width: 44rem) {
+  #headerInstallBtn { display: none !important; }
+  .header-right .icon-btn { position: relative; }
+  .header-right .icon-btn::after, #prevM::after, #nextM::after { content: ""; position: absolute; inset: -6px; }
+  #prevM, #nextM { position: relative; min-width: 32px; }
+}

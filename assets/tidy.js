@@ -81,6 +81,29 @@
     return true;
   }
 
+  /* If you categorised a payee once (e.g. "UPI~YES Bank--- Zomato" -> Food), earlier auto-tracked entries
+     of that payee still sitting in Other / One-time get the same category. */
+  function learn() {
+    if (typeof window.plnrTxList !== "function" || typeof window.plnrEachTx !== "function") return false;
+    const GENERIC = new Set(["", "Other", "One-time", "Self transfer"]);
+    const partyOf = (d) => { const m = /^UPI~.*?---\s*(.+)$/.exec(d || ""); return m ? m[1].trim().toLowerCase() : ""; };
+    const best = {};
+    for (const x of window.plnrTxList().sort((a, b) => (a.date || "").localeCompare(b.date || ""))) {
+      const p = partyOf(x.desc);
+      if (p && !/^unknown/.test(p) && !GENERIC.has(x.category || "")) best[x.kind + "|" + p] = x.category;
+    }
+    if (!Object.keys(best).length) return true;
+    window.plnrEachTx((x, kind) => {
+      const c = best[kind + "|" + partyOf(x.desc)];
+      if (c && (x.category === "Other" || x.category === "One-time" || !x.category)) { x.category = c; return true; }
+      return false;
+    });
+    return true;
+  }
+  let ltries = 0;
+  const runLearn = () => { if (!learn() && ++ltries < 40) setTimeout(runLearn, 250); };
+  setTimeout(runLearn, 900);
+
   let tries = 0;
   const run = () => { if (!tidy() && ++tries < 40) setTimeout(run, 250); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(run, 400)); else setTimeout(run, 400);
