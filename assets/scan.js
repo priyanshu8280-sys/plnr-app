@@ -20,7 +20,11 @@
     [/UJJIVAN/i, "Ujjivan Bank"], [/UTKARSH/i, "Utkarsh Bank"], [/BANK OF INDIA/i, "Bank of India"], [/CENTRAL BANK/i, "Central Bank"], [/PAYTM PAYMENTS/i, "Paytm Payments Bank"],
     [/AIRTEL PAYMENTS/i, "Airtel Payments Bank"], [/\bRBL\b/i, "RBL Bank"], [/\bIDBI\b/i, "IDBI Bank"], [/BANDHAN/i, "Bandhan Bank"], [/EQUITAS/i, "Equitas Bank"], [/INDIAN BANK/i, "Indian Bank"],
   ];
-  const APPS = [[/google ?pay|\bg ?pay\b|gpay|google transaction id/i, "Google Pay"], [/phone ?pe/i, "PhonePe"], [/paytm/i, "Paytm"], [/\bbhim\b/i, "BHIM"], [/amazon ?pay/i, "Amazon Pay"], [/\bcred\b/i, "CRED"], [/super\.?money/i, "super.money"], [/mobikwik/i, "MobiKwik"], [/navi\b/i, "Navi"]];
+  const APPS = [[/google ?pay|\bg ?pay\b|gpay|google transaction id/i, "Google Pay"], [/phone ?pe/i, "PhonePe"], [/paytm/i, "Paytm"], [/\bbhim\b/i, "BHIM"], [/amazon ?pay/i, "Amazon Pay"],
+    [/\bcred\b/i, "CRED"], [/super\.?money/i, "super.money"], [/mobikwik/i, "MobiKwik"], [/\bnavi\b/i, "Navi"], [/whatsapp/i, "WhatsApp Pay"], [/\bkotak ?811|\b811\b/i, "Kotak 811"],
+    [/\bjupiter\b/i, "Jupiter"], [/\bfi money|\bfi\.money|\bfederal.*\bfi\b/i, "Fi"], [/\bslice\b/i, "slice"], [/payzapp/i, "PayZapp"], [/imobile|icici.*imobile/i, "iMobile"], [/\byono\b/i, "YONO SBI"],
+    [/airtel thanks|airtel payments/i, "Airtel Thanks"], [/freecharge/i, "Freecharge"], [/groww/i, "Groww"], [/samsung (pay|wallet)/i, "Samsung Wallet"], [/\bpop\b.*upi|popclub/i, "POP"],
+    [/axis mobile|open by axis/i, "Axis Mobile"], [/hdfc ?bank ?mobile|mobilebanking/i, "HDFC Mobile"], [/bob world/i, "bob World"], [/canara ai1|canara ?ai/i, "Canara ai1"], [/pnb one/i, "PNB ONE"], [/idfc first bank app|idfc mobile/i, "IDFC FIRST app"], [/yes pay|iris by yes/i, "YES Bank app"]];
   const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
   const NOT_NAME = /^(upi|transaction|txn|ref|reference|id|utr|bank|paid|received|completed|successful|success|from|to|debited|credited|google|phonepe|paytm|payment|details|share|done|view|split|amount|total|wallet|balance|a\/c|account|mobile|phone|powered|banking name|upi id)\b/i;
 
@@ -31,7 +35,7 @@
   }
   function cleanName(s) {
     s = String(s || "").replace(/[@][\w.-]+/g, "").replace(/\b(mr|mrs|ms|shri|smt)\.?\s+/i, "").replace(/[^A-Za-z0-9 .&'-]/g, " ").replace(/\s+/g, " ").trim();
-    if (!s || s.length < 2 || /^\d+$/.test(s) || NOT_NAME.test(s)) return "";
+    if (!s || s.length < 2 || /\d/.test(s) || NOT_NAME.test(s)) return "";
     return titleCase(s.slice(0, 40));
   }
 
@@ -52,22 +56,27 @@
     else set("status", "success", "low");
 
     // kind
-    const exp = /\b(paid to|sent to|you paid|payment to|transferred to|debited|money sent|paid successfully|pay again|fund transfer|beneficiary)\b/i, inc = /\b(received from|paid you|sent you|credited|money received|has sent you|received)\b/i;
+    const exp = /\b(paid to|sent to|you paid|payment to|transferred to|debited|money sent|paid successfully|pay again|fund transfer|beneficiary|amount paid|payment done|transfer to|you sent|paid ₹|sent ₹|paying)\b/i,
+      inc = /\b(received from|paid you|sent you|credited|money received|has sent you|received|amount received|you received|added to your)\b/i;
     if (exp.test(flat) && !/\b(paid you|sent you|received from|credited to your)\b/i.test(flat)) set("kind", "expense");
     else if (inc.test(flat)) set("kind", "income");
     else if (/^\s*to\b/im.test(norm)) set("kind", "expense", "low");
     else if (/^\s*from\b/im.test(norm)) set("kind", "income", "low");
 
     // amount: a "₹ 1,234" line (the big one on the screen) or "₹" in a sentence
-    let amt = null;
-    for (const l of lines) { const m = /^₹\s?([\d,]+(?:\.\d{1,2})?)$/.exec(l.replace(/\s/g, "").replace(/^₹/, "₹")); if (m) { amt = m[1]; break; } }
-    if (!amt) { const m = /₹\s?([\d,]+(?:\.\d{1,2})?)/.exec(norm); if (m) amt = m[1]; }
+    let amt = null, amtConf = "high";
+    const PROMO = /=|get up to|up to|cashback|reward|coins?|scratch|offer|earn|win\b|points/i;
+    const real = lines.filter((l) => !PROMO.test(l));
+    for (const l of real) { const m = /^₹([\d,]+(?:\.\d{1,2})?)[^\d]{0,3}$/.exec(l.replace(/\s/g, "")); if (m) { amt = m[1]; break; } }
+    if (!amt) { const m = /₹\s?([\d,]+(?:\.\d{1,2})?)/.exec(real.join("\n")); if (m) amt = m[1]; }
+    // the ₹ sign itself not read: a line that is only an amount like "1,000" or "250.00"
+    if (!amt) { const l = real.find((x) => /^\d{1,3}(,\d{2,3})+(\.\d{1,2})?$|^\d{1,6}\.\d{2}$/.test(x.replace(/\s/g, ""))); if (l) { amt = l.replace(/\s/g, ""); amtConf = "low"; } }
     if (!amt) { const m = /\b(?:debited|credited)\s+(?:by|with|for)\s+([\d,]+(?:\.\d{1,2})?)\b/i.exec(norm); if (m) amt = m[1]; }
-    if (amt) { const v = Math.round(parseFloat(amt.replace(/,/g, "")) * 100) / 100; if (v > 0 && v < 1e8) set("amount", v, /₹/.test(norm) ? "high" : "low"); }
+    if (amt) { const v = Math.round(parseFloat(amt.replace(/,/g, "")) * 100) / 100; if (v > 0 && v < 1e8) set("amount", v, amtConf); }
 
     // UPI ref / UTR / transaction id
     // The UPI ref / UTR (what bank SMS use) wins over an app's own transaction id.
-    let m = /(?:utr(?:\s*no\.?)?|upi\s*(?:transaction\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|ref(?:erence)?\s*(?:no\.?|number))[\s:.#-]*(\d{12})\b/i.exec(norm)
+    let m = /(?:utr(?:\s*no\.?)?|upi\s*(?:transaction\s*|txn\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|ref(?:erence)?\s*(?:no\.?|number))[\s:.#-]*(\d{12})\b/i.exec(norm)
       || /(?:upi\s*(?:transaction\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|utr(?:\s*no\.?)?|transaction\s*id|txn\s*id|ref(?:erence)?\s*(?:no\.?|number))[\s:.#-]*([A-Z0-9]{9,24})/i.exec(norm);
     if (m) set("ref", m[1].toUpperCase());
     else if ((m = /\b(\d{12})\b/.exec(norm))) set("ref", m[1], "low");
@@ -89,16 +98,22 @@
       }
       return "";
     };
-    if (out.kind === "income") party = nameAfter(/\b(received from|paid you by|from|sent by|by)\b[:\s]*/i);
-    else party = nameAfter(/\b(paid successfully to|paid to|sent to|payment to|transferred to|beneficiary(?: name)?|to)\b[:\s]*/i);
+    if (out.kind === "income") party = nameAfter(/^(received from|from|by)\b[:\s]*/i) || nameAfter(/\b(received from|paid you by|from|sent by|by)\b[:\s]*/i);
+    else party = nameAfter(/^(paid successfully to|paid to|sent to|you paid|to)\b[:\s]*/i) || nameAfter(/\b(paid successfully to|paid to|sent to|payment to|transferred to|beneficiary(?: name)?|to)\b[:\s]*/i);
+    if (!party) { const mm = /(?:paid|sent|received|transferred)\s+₹?\s?[\d,.]+\s+(?:to|from)\s+([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|via|using|a\/c|at)\b|[.,\n]|$)/i.exec(norm); if (mm) party = cleanName(mm[1]); }
     if (!party) { const mm = /\b(?:to|from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|a\/c|at)\b|[.,\n]|$)/i.exec(norm); if (mm) party = cleanName(mm[1]); }
+    // Some apps show only the name, big, right under the amount
+    if (!party) { const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l)); for (const l of i >= 0 ? [lines[i - 1], lines[i + 1], lines[i - 2]] : []) { const n = cleanName(l || ""); if (n && /^[A-Z][a-z]+(\s[A-Z][a-z.]+){0,3}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) { party = n; break; } } }
     if (!party && out.vpa) party = cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " "));
     if (party) set("party", party, out.vpa || /paid to|received from/i.test(flat) ? "high" : "low");
 
     // my bank and account
-    const bankLine = lines.find((l) => /bank|a\/c|account|debited from|credited to|xx\d|•+\s?\d|\*{2,}\d/i.test(l) && BANKS.some(([re]) => re.test(l))) || "";
-    for (const [re, name] of BANKS) if (re.test(bankLine || norm)) { set("bank", name, bankLine ? "high" : "low"); break; }
-    if ((m = /(?:a\/?c|acct|account|card)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?[\s:.]*[xX*•]*\s*[xX*•]+\s*(\d{3,6})\b/i.exec(norm)) || (m = /[xX*•]{2,}\s?(\d{4})\b/.exec(norm))) set("acct", m[1].slice(-4));
+    // your bank: a line about your account (not someone's UPI ID like name@okhdfcbank)
+    const bankLine = lines.find((l) => !/@/.test(l) && /bank|a\/c|account|debited from|credited to|xx\d|•+\s?\d|\*{2,}\d/i.test(l) && BANKS.some(([re]) => re.test(l))) || "";
+    const noVpa = norm.replace(/[\w.-]+@[\w.-]+/g, " ");
+    for (const [re, name] of BANKS) if (re.test(bankLine || noVpa)) { set("bank", name, bankLine ? "high" : "low"); break; }
+    if ((m = /(?:a\/?c|acct|account|card)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?[\s:.]*[xX*•]*\s*[xX*•]+\s*(\d{3,6})\b/i.exec(norm)) || (m = /[xX*•]{2,}\s?(\d{3,4})\b/.exec(norm))
+      || (m = /\bbank\b\s*[-–:•·]+\s*(\d{4})\b/i.exec(norm))) set("acct", m[1].slice(-4));
 
     // which app
     for (const [re, name] of APPS) if (re.test(norm)) { set("app", name); break; }
@@ -436,8 +451,11 @@
       let list = [];
       try { list = JSON.parse(app.takeShared() || "[]"); } catch {}
       for (const s of list) {
-        if (s.error) { card({ title: "Couldn't read the screenshot", body: "Try sharing it again.", tone: "warn" }); continue; }
-        await handle(s.text || "", s.thumb ? b64ToBlob(s.thumb) : null);
+        const blob = s.thumb ? b64ToBlob(s.thumb) : null;
+        // The phone's reader failed or found no text: try the in-app reader on the same picture.
+        if ((s.error || !String(s.text || "").trim()) && blob) { await scanFile(new File([blob], "shot.jpg", { type: "image/jpeg" })); continue; }
+        if (s.error) { card({ title: "Couldn't open the screenshot", body: "Try sharing it again from the Gallery or Photos app.", tone: "warn" }); continue; }
+        await handle(s.text || "", blob);
       }
     } finally { taking = false; }
   }
