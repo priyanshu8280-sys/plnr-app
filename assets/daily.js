@@ -95,7 +95,7 @@
       tiles.push(tile("pc-only bal", "Personal balance", rupees(acc.personal), "usable"));
       tiles.push(tile("pc-only bal biz", "Business balance", rupees(acc.business), acc.frozen ? `${rupees(acc.frozen)} frozen, not counted` : "usable"));
       tiles.push(tile("pc-only bal safe", "Safe money", rupees(acc.safe), "in safe accounts"));
-      tiles.push(tile("pc-only bal risk", "At-risk money", rupees(acc.risk), "may get blocked"));
+      tiles.push(tile("pc-only bal risk", "Unsafe money", rupees(acc.risk), "may get blocked"));
     }
     tiles.push(tile("", "Spent today", rupees(spentToday), nToday ? `${nToday} payment${nToday > 1 ? "s" : ""}` : "nothing yet"));
     if (tasks.length) tiles.push(tile("tasks", `Tasks today`, String(tasks.length), esc(tasks.slice(0, 2).map((t) => t.text).join(" · ")), "tasks"));

@@ -1,5 +1,5 @@
 /* plnr. Accounts: how much is in each of your bank accounts, which are personal or business,
-   safe or at risk, and which are frozen. Plain bookkeeping: plnr. only records and labels, it moves nothing.
+   safe or unsafe, and which are frozen. Plain bookkeeping: plnr. only records and labels, it moves nothing.
    - Balance = the balance you typed (or the latest "Avl Bal" from a bank SMS, if newer)
      + money in − money out seen by Auto-track since then. Self transfers move money between accounts.
    - "What was this for?": payments plnr. couldn't put in a category are queued and asked about. */
@@ -132,12 +132,12 @@
     const list = load();
     if (!list.length) {
       el.innerHTML = `<div class="acc-top"><span class="acc-h">Bank accounts</span><span class="acc-go">Set up ›</span></div>
-        <div class="acc-sub">See how much is in each account, personal or business, safe or at risk.</div>`;
+        <div class="acc-sub">See how much is in each account, personal or business, safe or unsafe.</div>`;
       return;
     }
     const t = totals(list);
     const bits = [`Personal ${rupees(t.personal)}`, `Business ${rupees(t.business)}`];
-    const warn = [t.risk ? `At risk ${rupees(t.risk)}` : "", t.frozen ? `Frozen ${rupees(t.frozen)}` : ""].filter(Boolean);
+    const warn = [t.risk ? `Unsafe ${rupees(t.risk)}` : "", t.frozen ? `Frozen ${rupees(t.frozen)}` : ""].filter(Boolean);
     el.innerHTML = `<div class="acc-top"><span class="acc-h">Bank accounts · ${list.length}</span><span class="acc-go">›</span></div>
       <div class="acc-total">${rupees(t.usable)}</div>
       <div class="acc-sub">${bits.join(" · ")}${t.unknown ? ` · ${t.unknown} without a balance` : ""}</div>
@@ -178,12 +178,12 @@
     if (view === "detail") return renderDetail(box);
     if (view === "add") return renderAdd(box);
     const list = load(), al = alerts(), t = totals(list, al);
-    const sum = [["Total", t.usable, ""], ["Personal", t.personal, ""], ["Business", t.business, ""], ["Safe", t.safe, "safe"], ["At risk", t.risk, "risk"], ["Frozen", t.frozen, "frozen"]]
+    const sum = [["Total", t.usable, ""], ["Personal", t.personal, ""], ["Business", t.business, ""], ["Safe", t.safe, "safe"], ["Unsafe", t.risk, "risk"], ["Frozen", t.frozen, "frozen"]]
       .filter(([n, v], i) => i < 3 || v).map(([n, v, c]) => `<div class="al-sum-box ${c}"><span>${n}</span><b>${rupees(v)}</b></div>`).join("");
     const shown = list.filter((a) => filter === "all" || (filter === "frozen" ? a.status === "frozen" : a.use === filter));
     const rows = shown.map((a) => {
       const b = balanceOf(a, al, list), f = monthFlow(a, al, list);
-      const tags = [a.use === "business" ? "Business" : "Personal", a.risk === "risk" ? "At risk" : "Safe", a.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ");
+      const tags = [a.use === "business" ? "Business" : "Personal", a.risk === "risk" ? "Unsafe" : "Safe", a.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ");
       return `<li class="acc-row ${a.status === "frozen" ? "frozen" : ""} ${a.risk === "risk" ? "risk" : ""}" data-id="${esc(a.id)}" tabindex="0" role="button">
         <span class="acc-ico" aria-hidden="true">${esc(a.bank.slice(0, 1))}</span>
         <div class="al-main"><div class="al-title">${esc(label(a))}</div><div class="al-meta">${esc(tags)}${f.inn || f.out ? ` · in ${rupees(f.inn)} · out ${rupees(f.out)}` : ""}</div></div>
@@ -248,11 +248,11 @@
       return `<li class="acc-edit" data-i="${i}">
         <div class="acc-edit-top"><b>${esc(label(a))}</b><button type="button" class="acc-rmrow" data-rmrow aria-label="Remove ${esc(label(a))}">✕ Remove</button></div>
         ${seg("use", a.use, [["personal", "Personal"], ["business", "Business"]])}
-        ${seg("risk", a.risk, [["safe", "Safe"], ["risk", "At risk"]])}
+        ${seg("risk", a.risk, [["safe", "Safe"], ["risk", "Unsafe"]])}
         <label class="acc-in">Balance now ₹<input type="number" inputmode="decimal" step="0.01" placeholder="${b.known ? b.amount : "not set"}" data-k="bal"></label></li>`;
     }).join("");
     box.innerHTML = `<div class="al-head"><h2 id="accTitle" class="nm-title">Your bank accounts</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
-      <p class="acc-help">Mark each account as personal or business, and safe or at risk. Type what's in it now; plnr. keeps it up to date from your payments. Leave a balance empty to keep the current one.</p>
+      <p class="acc-help">Mark each account as personal or business, and safe or unsafe. Type what's in it now; plnr. keeps it up to date from your payments. Leave a balance empty to keep the current one.</p>
       <ul class="al-list acc-edits">${rows}</ul>
       <div class="acc-actions"><button class="nm-save" type="button" id="accSave">Save</button><button class="nm-skip" type="button" id="accAddMore">+ Add another bank</button></div>`;
     box.querySelector(".al-x").onclick = close;
@@ -284,7 +284,7 @@
       <label class="acc-in" id="accOtherRow" hidden>Bank name <input id="accOther" maxlength="40"></label>
       <label class="acc-in">Last 4 digits (optional) <input id="accAcct" inputmode="numeric" maxlength="6"></label>
       ${seg("use", "personal", [["personal", "Personal"], ["business", "Business"]])}
-      ${seg("risk", "safe", [["safe", "Safe"], ["risk", "At risk"]])}
+      ${seg("risk", "safe", [["safe", "Safe"], ["risk", "Unsafe"]])}
       <label class="acc-in">Balance now ₹<input id="accBal" type="number" inputmode="decimal" step="0.01" placeholder="optional"></label>
       <button class="nm-save" type="button" id="accSave">Add</button>
       <button class="nm-skip" type="button" id="accBack">Back</button>`;
@@ -322,7 +322,7 @@
       <div class="acc-big ${a.status === "frozen" ? "frozen" : ""}">${b.known ? rupees(b.amount) : "Balance not set"}</div>
       <div class="acc-help">${since ? "Starting point: " + esc(since) + " · " : ""}This month in ${rupees(f.inn)} · out ${rupees(f.out)}</div>
       ${seg("use", a.use, [["personal", "Personal"], ["business", "Business"]])}
-      ${seg("risk", a.risk, [["safe", "Safe"], ["risk", "At risk"]])}
+      ${seg("risk", a.risk, [["safe", "Safe"], ["risk", "Unsafe"]])}
       ${seg("status", a.status || "active", [["active", "Active"], ["frozen", "Frozen"]])}
       ${a.status === "frozen" && a.frozenAt ? `<div class="acc-help">Frozen since ${new Date(a.frozenAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>` : ""}
       <label class="acc-in">Balance now ₹<input id="accBal" type="number" inputmode="decimal" step="0.01" placeholder="${b.known ? b.amount : "not set"}"></label>

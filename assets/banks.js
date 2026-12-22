@@ -57,10 +57,10 @@
     const dd = `<div class="br-dd"><button type="button" class="br-ddbtn" data-dd aria-haspopup="listbox" aria-expanded="${menuOpen}"><span>${cur ? esc(short(cur.name)) + (cur.acct ? ` <small>••${esc(String(cur.acct).slice(-4))}</small>` : "") : "All banks"}</span><i aria-hidden="true">▾</i></button>${menu}</div>`;
 
     if (!cur) {
-      const split = t ? [`Personal ${rupees(t.personal)}`, `Business ${rupees(t.business)}`, t.risk ? `<i class="risk">At risk ${rupees(t.risk)}</i>` : "", t.frozen ? `<i class="frozen">Frozen ${rupees(t.frozen)}</i>` : ""].filter(Boolean).join(" · ") : "";
+      const split = t ? [`Personal ${rupees(t.personal)}`, `Business ${rupees(t.business)}`, t.risk ? `<i class="risk">Unsafe ${rupees(t.risk)}</i>` : "", t.frozen ? `<i class="frozen">Frozen ${rupees(t.frozen)}</i>` : ""].filter(Boolean).join(" · ") : "";
       const rows = list.map((b) => {
         const v = bals.get(b.id);
-        const tag = b.status === "frozen" ? `<span class="br-tag frozen">frozen</span>` : b.risk === "risk" ? `<span class="br-tag risk">at risk</span>` : "";
+        const tag = b.status === "frozen" ? `<span class="br-tag frozen">frozen</span>` : b.risk === "risk" ? `<span class="br-tag risk">unsafe</span>` : "";
         return `<button type="button" class="br-row ${b.status === "frozen" ? "frozen" : ""} ${b.risk === "risk" ? "risk" : ""}" data-b="${esc(b.id)}">
           <span class="br-ico" aria-hidden="true">${esc(short(b.name).slice(0, 1))}</span>
           <span class="br-name">${esc(short(b.name))}${b.acct ? `<small>••${esc(String(b.acct).slice(-4))}</small>` : ""}</span>
@@ -74,7 +74,7 @@
     const pays = paymentsOf(cur).sort((a, b) => b.time - a.time);
     const month = pays.filter((x) => { const d = new Date(x.time); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() && !x.self; });
     const inn = month.filter((x) => x.kind === "income").reduce((s2, x) => s2 + (+x.amount || 0), 0), out = month.filter((x) => x.kind !== "income").reduce((s2, x) => s2 + (+x.amount || 0), 0);
-    const tags = cur.a ? [cur.a.use === "business" ? "Business" : "Personal", cur.a.risk === "risk" ? "At risk" : "Safe", cur.a.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up";
+    const tags = cur.a ? [cur.a.use === "business" ? "Business" : "Personal", cur.a.risk === "risk" ? "Unsafe" : "Safe", cur.a.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up";
     el.innerHTML = `${dd}
       <div class="br-one ${cur.status === "frozen" ? "frozen" : ""}"><small>${esc(tags)}</small><div class="br-onebal">${v.known ? rupees(v.amount) : "—"}</div></div>
       <div class="br-io"><div><small>In · ${now.toLocaleDateString("en-IN", { month: "short" })}</small><b class="in">+${rupees(inn)}</b></div><div><small>Out · ${now.toLocaleDateString("en-IN", { month: "short" })}</small><b>−${rupees(out)}</b></div></div>
@@ -141,7 +141,7 @@
     const inn = all.filter((x) => x.kind === "income" && !x.self), out = all.filter((x) => x.kind !== "income" && !x.self), self = all.filter((x) => x.self);
     const sum = (l) => l.reduce((s, x) => s + (+x.amount || 0), 0);
     const bal = balanceOf(cur);
-    const tags = cur.a ? [cur.a.use === "business" ? "Business" : "Personal", cur.a.risk === "risk" ? "At risk" : "Safe", cur.a.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up yet";
+    const tags = cur.a ? [cur.a.use === "business" ? "Business" : "Personal", cur.a.risk === "risk" ? "Unsafe" : "Safe", cur.a.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up yet";
     const src = bal.known ? (bal.fromSms ? "From your bank's SMS · " : "Set by you · ") + new Date(bal.since).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "Balance not set";
 
     const tin = sum(inn), tout = sum(out), tself = sum(self);
@@ -190,7 +190,7 @@
             <div class="hero-who"><span class="hero-hello">${esc(cur.a ? (cur.a.use === "business" ? "Business account" : "Personal account") : "Bank")}</span><span class="hero-name">${esc(short(cur.name))}</span></div>
             <button type="button" class="hero-avatar" data-act="edit" aria-label="Edit this bank">${cur.a ? "✎" : "+"}</button>
           </div>
-          <div class="hero-label">Balance now${cur.status === "frozen" ? " · frozen" : cur.a?.risk === "risk" ? " · at risk" : ""}</div>
+          <div class="hero-label">Balance now${cur.status === "frozen" ? " · frozen" : cur.a?.risk === "risk" ? " · unsafe" : ""}</div>
           <div class="hero-amount">${bal.known ? rupees(bal.amount) : "—"}</div>
           <div class="hero-meter" aria-hidden="true"><span style="width:${outPct}%"></span></div>
           <div class="hero-meter-cap"><span>${outPct}% of money in went out</span><span>${esc(src)}</span></div>
@@ -323,7 +323,7 @@
       <div class="hero-meter-cap"><span>${pct}% in safe accounts</span><span>${frozen ? rupees(frozen) + " frozen · not counted" : biz.length + " business bank" + (biz.length === 1 ? "" : "s")}${unknown ? ` · ${unknown} without balance` : ""}</span></div>
       <div class="hero-chips">
         <div class="hero-chip in"><span class="hc-ico">✓</span><span><span class="hc-lbl">Safe</span><span class="hc-val">${rupees(safe)}</span></span></div>
-        <div class="hero-chip out hb-risk"><span class="hc-ico">!</span><span><span class="hc-lbl">At risk</span><span class="hc-val">${rupees(risk)}</span></span></div>
+        <div class="hero-chip out hb-risk"><span class="hc-ico">!</span><span><span class="hc-lbl">Unsafe</span><span class="hc-val">${rupees(risk)}</span></span></div>
       </div>`;
   }
 
@@ -359,7 +359,7 @@
     const rows = list.map((b) => {
       const v = balanceOf(b), pays = paymentsOf(b).filter((x) => { const d = new Date(x.time); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() && !x.self; });
       const inn = pays.filter((x) => x.kind === "income").reduce((s2, x) => s2 + (+x.amount || 0), 0), out = pays.filter((x) => x.kind !== "income").reduce((s2, x) => s2 + (+x.amount || 0), 0);
-      const tags = b.a ? [b.a.use === "business" ? "Business" : "Personal", b.a.risk === "risk" ? "At risk" : "Safe", b.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up";
+      const tags = b.a ? [b.a.use === "business" ? "Business" : "Personal", b.a.risk === "risk" ? "Unsafe" : "Safe", b.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up";
       return `<div class="bs-row ${b.status === "frozen" ? "frozen" : ""} ${b.risk === "risk" ? "risk" : ""}" data-b="${esc(b.id)}" role="button" tabindex="0">
         <span class="br-ico" aria-hidden="true">${esc(short(b.name).slice(0, 1))}</span>
         <span class="bs-mid"><b>${esc(b.name)}${b.acct ? ` <small>••${esc(String(b.acct).slice(-4))}</small>` : ""}</b><small>${esc(tags)}${inn || out ? ` · in ${rupees(inn)} · out ${rupees(out)}` : ""}</small></span>
@@ -372,7 +372,7 @@
         <button type="button" class="bp-edit" data-manage>Manage</button></header>
       <div class="bs-main">
         ${t ? `<section class="hero bs-hero"><div class="hero-label">Usable money</div><div class="hero-amount">${rupees(t.usable)}</div>
-          <div class="bs-tiles">${tile("Personal", t.personal)}${tile("Business", t.business)}${tile("Safe", t.safe, "safe")}${tile("At risk", t.risk, "risk")}${t.frozen ? tile("Frozen", t.frozen, "frozen") : ""}</div></section>` : ""}
+          <div class="bs-tiles">${tile("Personal", t.personal)}${tile("Business", t.business)}${tile("Safe", t.safe, "safe")}${tile("Unsafe", t.risk, "risk")}${t.frozen ? tile("Frozen", t.frozen, "frozen") : ""}</div></section>` : ""}
         <section class="card bs-list">${rows}</section>
         <button type="button" class="bs-manage" data-manage>+ Add or change banks</button>
       </div>`;
