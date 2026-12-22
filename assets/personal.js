@@ -72,7 +72,7 @@
   function maybeWelcome() {
     const p = loadProfile();
     if (p.name || p.askedName) return;
-    const wait = () => (document.getElementById("plnrSplash") ? setTimeout(wait, 200) : setTimeout(() => askName(null, true), 350));
+    const wait = () => (document.getElementById("plnrSplash") ? setTimeout(wait, 200) : setTimeout(() => (window.plnrOnboard ? window.plnrOnboard.start() : askName(null, true)), 350));   // new user: the guided start
     wait();
   }
 
@@ -177,6 +177,7 @@
     watchSummary();
     addNameSetting();
     maybeWelcome();
+    window.addEventListener("plnr-profile", () => renderHero());
     setInterval(renderHero, 5 * 60 * 1000); // keep the greeting current
   });
 })();

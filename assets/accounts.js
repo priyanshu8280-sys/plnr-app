@@ -117,9 +117,10 @@
   }
 
   /* ── Accounts sheet ── */
-  let view = "list", openId = "", filter = "all";
-  function open(v = "list", id = "") {
+  let view = "list", openId = "", filter = "all", draft = null, onDone = null;
+  function open(v = "list", id = "", opts = {}) {
     view = v; openId = id;
+    if (opts.onDone) onDone = opts.onDone;
     let o = document.getElementById("accOverlay");
     if (!o) {
       o = document.createElement("div");
@@ -129,12 +130,14 @@
       requestAnimationFrame(() => o.classList.add("open"));
       o.addEventListener("click", (e) => { if (e.target === o) close(); });
     }
-    if (!load().length && v === "list") view = "setup";
+    if (!load().length && v === "list") view = "pick";
     render();
   }
   function close() {
     const o = document.getElementById("accOverlay");
     if (!o) return;
+    draft = null;
+    const f = onDone; onDone = null; if (f) setTimeout(f, 340);
     o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320);
   }
   const seg = (name, val, opts) => `<div class="acc-seg" data-name="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${val === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
@@ -142,6 +145,7 @@
   function render() {
     const box = document.querySelector("#accOverlay .acc-sheet");
     if (!box) return;
+    if (view === "pick") return renderPick(box);
     if (view === "setup") return renderSetup(box);
     if (view === "detail") return renderDetail(box);
     if (view === "add") return renderAdd(box);
@@ -157,41 +161,64 @@
         <div class="al-main"><div class="al-title">${esc(label(a))}</div><div class="al-meta">${esc(tags)}${f.inn || f.out ? ` · in ${rupees(f.inn)} · out ${rupees(f.out)}` : ""}</div></div>
         <div class="acc-bal">${b.known ? rupees(b.amount) : `<span class="acc-set">Set balance</span>`}</div></li>`;
     }).join("") || `<li class="al-empty">No accounts here.</li>`;
-    const found = detected(list).length;
+
     box.innerHTML = `<div class="al-head"><h2 id="accTitle" class="nm-title">Bank accounts</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
       <div class="al-sum acc-sum">${sum}</div>
       <div class="al-chips">${[["all", "All"], ["personal", "Personal"], ["business", "Business"], ["frozen", "Frozen"]].map(([f, n]) => `<button type="button" class="al-chip ${filter === f ? "on" : ""}" data-f="${f}">${n}</button>`).join("")}</div>
       <ul class="al-list">${rows}</ul>
-      <div class="acc-foot">${found ? `<button type="button" class="acc-link" id="accFound">+ ${found} new bank${found === 1 ? "" : "s"} seen in payments</button>` : ""}<button type="button" class="acc-link" id="accAdd">+ Add account</button><button type="button" class="acc-link" id="accSetup">Edit all</button></div>`;
+      <div class="acc-foot"><button type="button" class="acc-link" id="accPick">Choose banks</button><button type="button" class="acc-link" id="accAdd">+ Add account</button><button type="button" class="acc-link" id="accSetup">Edit all</button></div>`;
     box.querySelector(".al-x").onclick = close;
     box.querySelectorAll(".al-chip").forEach((c) => c.onclick = () => { filter = c.dataset.f; render(); });
     box.querySelectorAll(".acc-row").forEach((r) => { r.onclick = () => open("detail", r.dataset.id); r.onkeydown = (e) => { if (e.key === "Enter") open("detail", r.dataset.id); }; });
     box.querySelector("#accAdd").onclick = () => open("add");
     box.querySelector("#accSetup").onclick = () => open("setup");
-    box.querySelector("#accFound")?.addEventListener("click", () => { addDetected(); open("setup"); });
+    box.querySelector("#accPick").onclick = () => open("pick");
   }
 
-  function addDetected() {
-    const list = load();
-    for (const d of detected(list)) list.push(newAccount(d.bank, d.acct));
-    save(list);
+  /* Step 1: which banks do you have? Nothing is ticked for you; banks seen in your payments are only hinted. */
+  function renderPick(box) {
+    const have = load();
+    const seen = detected([]);
+    const names = [];
+    const addName = (b) => { if (b && !names.some((n) => bankKey(n) === bankKey(b))) names.push(b); };
+    have.forEach((a) => addName(a.bank)); MY_BANKS.forEach(addName); seen.forEach((d) => addName(d.bank)); OTHER_BANKS.forEach(addName);
+    const chosen = new Set(have.map((a) => bankKey(a.bank)));
+    const chips = names.map((b) => `<button type="button" class="al-chip acc-pickchip ${chosen.has(bankKey(b)) ? "on" : ""}" data-b="${esc(b)}">${esc(b)}${seen.some((d) => bankKey(d.bank) === bankKey(b)) ? ' <small>· in payments</small>' : ""}</button>`).join("");
+    box.innerHTML = `<div class="al-head"><h2 id="accTitle" class="nm-title">Which banks do you have?</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+      <p class="acc-help">Tap every bank you have an account with. "In payments" means plnr. has seen it in a payment alert; tick it only if it's yours.</p>
+      <div class="ask-cats acc-picks">${chips}</div>
+      <label class="acc-in">Another bank <input id="accOther" maxlength="40" placeholder="type its name"></label>
+      <button class="nm-save" type="button" id="accNext">Next</button>
+      <button class="nm-skip" type="button" id="accSkip">${have.length ? "Back" : "Skip for now"}</button>`;
+    box.querySelector(".al-x").onclick = close;
+    box.querySelectorAll(".acc-pickchip").forEach((c) => c.onclick = () => c.classList.toggle("on"));
+    box.querySelector("#accSkip").onclick = () => (have.length ? open("list") : close());
+    box.querySelector("#accNext").onclick = () => {
+      const picked = [...box.querySelectorAll(".acc-pickchip.on")].map((c) => c.dataset.b);
+      const other = box.querySelector("#accOther").value.trim();
+      if (other) picked.push(other);
+      if (!picked.length) { close(); return; }
+      const out = [];
+      for (const b of picked) {
+        const mine = have.filter((a) => bankKey(a.bank) === bankKey(b));
+        if (mine.length) out.push(...mine);
+        else { const d = seen.find((x) => bankKey(x.bank) === bankKey(b)); out.push(newAccount(b, d?.acct || "")); }
+      }
+      draft = out;
+      view = "setup"; render();
+    };
   }
   const newAccount = (bank, acct = "") => ({ id: uid(), bank, acct: last(acct), use: "personal", risk: "safe", status: "active", note: "", createdAt: Date.now() });
 
   /* First time (and "Edit all"): every account on one screen, with labels and balance. */
   function renderSetup(box) {
-    let list = load();
-    if (!list.length) {
-      // Banks seen in your payments first, then the banks you use.
-      for (const d of detected([])) list.push(newAccount(d.bank, d.acct));
-      for (const b of MY_BANKS) if (!list.some((a) => bankKey(a.bank) === bankKey(b))) list.push(newAccount(b));
-      list.forEach((a) => a._new = true);
-    }
+    const list = draft || load();
+    if (!list.length) { view = "pick"; return render(); }
     const al = alerts();
     const rows = list.map((a, i) => {
       const b = balanceOf(a, al, list);
       return `<li class="acc-edit" data-i="${i}">
-        <div class="acc-edit-top"><b>${esc(label(a))}</b><label class="acc-keep"><input type="checkbox" checked data-k="keep"> Use</label></div>
+        <div class="acc-edit-top"><b>${esc(label(a))}</b></div>
         ${seg("use", a.use, [["personal", "Personal"], ["business", "Business"]])}
         ${seg("risk", a.risk, [["safe", "Safe"], ["risk", "At risk"]])}
         <label class="acc-in">Balance now ₹<input type="number" inputmode="decimal" step="0.01" placeholder="${b.known ? b.amount : "not set"}" data-k="bal"></label></li>`;
@@ -206,7 +233,6 @@
       const now = Date.now(), out = [];
       box.querySelectorAll(".acc-edit").forEach((li) => {
         const a = { ...list[+li.dataset.i] }; delete a._new;
-        if (!li.querySelector('[data-k="keep"]').checked) return;
         a.use = li.querySelector('[data-name="use"] .on')?.dataset.v || "personal";
         a.risk = li.querySelector('[data-name="risk"] .on')?.dataset.v || "safe";
         const v = li.querySelector('[data-k="bal"]').value.trim();
@@ -214,9 +240,10 @@
         a.updatedAt = now;
         out.push(a);
       });
+      draft = null;
       save(out);
       card({ title: "Accounts saved", body: `${out.length} account${out.length === 1 ? "" : "s"}. Balances update by themselves from your payments.`, tone: "good" });
-      open("list");
+      if (onDone) close(); else open("list");
     };
   }
 
@@ -378,7 +405,7 @@
     show();
   }
 
-  window.plnrAccounts = { load, open, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
+  window.plnrAccounts = { load, open, close, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
   window.plnrAsk = { queue: queueAsk, open: openAsk, list: askList };
 
   function init() {
