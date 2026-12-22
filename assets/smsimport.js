@@ -63,6 +63,20 @@
     if (!list.length) return card({ title: "No bank payments found", body: "No debit or credit messages from your banks since that date.", tone: "info" });
     // Your account's bank wins over the bank named in the message (matched by account digits)
     for (const p of list) { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank; }
+    // One payment, two messages (e.g. SBI UPI + Canara for the same account): same reference, or same
+    // amount in the same bank within 3 min when one has no reference. Keep one, with the best details.
+    const bk = (b) => window.plnrAccounts?.bankKey?.(b) || String(b || "").toLowerCase();
+    const merged = [];
+    for (const p of list.sort((a, b) => a.time - b.time)) {
+      const twin = merged.find((q) => q.kind === p.kind && Math.abs(q.amount - p.amount) < 0.005 && (
+        sameRef(q.ref, p.ref) || ((!q.ref || !p.ref) && bk(q.bank) === bk(p.bank) && Math.abs(q.time - p.time) <= 180000)));
+      if (!twin) { merged.push(p); continue; }
+      if (!twin.ref && p.ref) twin.ref = p.ref;
+      if ((p.party || "").length > (twin.party || "").length) twin.party = p.party;
+      if (!(twin.bal >= 0) && p.bal >= 0) twin.bal = p.bal;
+      if (!twin.acct && p.acct) twin.acct = p.acct;
+    }
+    list = merged;
     // Self transfers: your own name, or both halves of a move between your banks
     const S = window.plnrSelf, pair = window.plnrPayments?.transferPartner;
     for (const p of list) {
