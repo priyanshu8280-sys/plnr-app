@@ -488,8 +488,51 @@
     }
   }).observe(document.body, { childList: true });
 
+  /* Settings → "Auto-check new screenshots" (phone app only, off by default). */
+  const watchStatus = () => { try { return JSON.parse(app.screenshotWatchStatus()); } catch { return { on: false, access: false }; } };
+  function watchLabel() { const s = watchStatus(); return s.on && s.access ? "On" : "Off"; }
+  function addWatchRow() {
+    if (!app?.screenshotWatchStatus || document.getElementById("settingsShots")) return !!document.getElementById("settingsShots") || !app?.screenshotWatchStatus;
+    const anchor = document.getElementById("settingsClear");
+    if (!anchor) return false;
+    const row = document.createElement("div");
+    row.className = "settings-item"; row.id = "settingsShots"; row.tabIndex = 0; row.setAttribute("role", "button");
+    row.innerHTML = `<span class="si-label">Auto-check new screenshots</span><span class="si-arrow"><span id="settingsShotsVal" class="si-sub">${watchLabel()}</span> ›</span>`;
+    anchor.parentNode.insertBefore(row, anchor);
+    const openIt = () => {
+      document.getElementById("shOverlay")?.remove();
+      const on = watchStatus().on && watchStatus().access;
+      const o = document.createElement("div");
+      o.id = "shOverlay"; o.className = "nm-overlay";
+      o.innerHTML = `<div class="nm-card" role="dialog" aria-modal="true" aria-label="Auto-check new screenshots">
+        <div class="nm-badge" aria-hidden="true" style="animation:none">📷</div>
+        <h2 class="nm-title">Auto-check new screenshots</h2>
+        <p class="nm-sub">When you take a screenshot that looks like a payment, plnr. shows a notification: <b>“Payment screenshot found · Add to plnr.?”</b> Tap Add and it's filled in. Screenshots are read on this phone and never uploaded. plnr. needs permission to see your photos for this.</p>
+        <button class="nm-save" type="button" id="shToggle">${on ? "Turn off" : "Turn on"}</button>
+        <button class="nm-skip" type="button" id="shClose">Close</button></div>`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => o.classList.add("open"));
+      const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
+      o.querySelector("#shToggle").onclick = () => { close(); app.setScreenshotWatch(!on); };
+      o.querySelector("#shClose").onclick = close;
+      o.addEventListener("click", (e) => { if (e.target === o) close(); });
+    };
+    row.addEventListener("click", openIt);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openIt(); } });
+    return true;
+  }
+  window.addEventListener("plnr-android", (e) => {
+    if (e.detail?.event !== "screenshotWatch") return;
+    const v = e.detail.value, el = document.getElementById("settingsShotsVal");
+    if (el) el.textContent = watchLabel();
+    card(v === "on" ? { title: "Auto-check is on", body: "Take a payment screenshot and plnr. will offer to add it.", tone: "good" }
+      : v === "off" ? { title: "Auto-check is off", body: "Share screenshots to plnr. whenever you like.", tone: "info" }
+      : v === "limited" ? { title: "plnr. can only see some photos", body: "Choose “Allow all” for photos in Settings → Apps → plnr. → Permissions, so new screenshots can be checked.", tone: "warn" }
+      : { title: "Photo access not allowed", body: "Auto-check stays off. You can still share screenshots to plnr.", tone: "warn" });
+  });
+
   window.plnrScan = { parse, handle, findMatches, pick: pickImage, scanFile, takeShared };
-  function init() { addButtons(); takeShared(); }
+  function init() { addButtons(); takeShared(); let n = 0; const t = setInterval(() => { if (addWatchRow() || ++n > 40) clearInterval(t); }, 300); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") takeShared(); });
 })();
