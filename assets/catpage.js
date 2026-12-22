@@ -116,8 +116,9 @@
       al?.ref || t.info?.ref ? ["UPI ref", al?.ref || t.info.ref] : null,
       t.info?.vpa ? ["UPI ID", t.info.vpa] : null,
       t.info?.phone ? ["Phone", t.info.phone] : null,
+      al?.bal != null && al.bal !== "" ? ["Balance after", rupees(al.bal)] : null,
       t.info?.note || t.note ? ["Note", t.info?.note || t.note] : (!d.upi && t.desc ? ["Note", t.desc] : null),
-      ["Added", t.info?.source === "screenshot" ? "From a screenshot" : d.upi ? "Automatically (Auto-track)" : "By you"],
+      ["Added", t.info?.source === "screenshot" ? "From a screenshot" : t.info?.source === "sms" ? "From your bank SMS" : d.upi ? "Automatically (Auto-track)" : "By you"],
     ].filter(Boolean);
     const o = document.createElement("div");
     o.id = "cpCard";

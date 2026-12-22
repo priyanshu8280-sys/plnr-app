@@ -47,7 +47,7 @@
   }
 
   /* ── Called by payments.js for every payment that was added ── */
-  function add(list, { sound = true } = {}) {
+  function add(list, { sound = true, read = false } = {}) {
     if (!Array.isArray(list) || !list.length) return;
     const all = load();
     const fresh = list.map((p) => ({
@@ -60,7 +60,7 @@
       app: p.app || "",
       ref: p.ref || "",
       time: p.time || Date.now(),
-      read: false,
+      read: !!read,
       ...(p.selfTransfer ? { self: true } : {}),
       ...(+p.bal > 0 || p.bal === 0 ? { bal: +p.bal } : {}),   // "Avl Bal" from the bank SMS
     }));

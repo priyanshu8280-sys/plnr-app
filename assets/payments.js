@@ -52,6 +52,23 @@
       && Math.abs((+q.amount || 0) - (+p.amount || 0)) < 0.005 && Math.abs((q.time || 0) - (p.time || 0)) <= 15 * 60000) || null;
   }
 
+  /** A payment → a budget entry, the same way Auto-track adds it (also used by the bank message import). */
+  function toEntry(p, extra) {
+    const d = new Date(p.time || Date.now());
+    const inc = p.kind === "income";
+    const guessed = p.selfTransfer ? "Self transfer" : (learnedCategory(inc ? "income" : "expense", p.party) || guessCategory(inc ? "income" : "expense", p.party));
+    return {
+      kind: inc ? "income" : "expense",
+      amount: p.amount,
+      date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+      desc: `UPI~${p.bank || (p.app && p.app !== "Bank SMS" ? p.app : "Bank")}--- ${p.party || (inc ? "Unknown sender" : "Unknown")}`,
+      category: guessed || (inc ? "One-time" : "Other"),
+      addCategory: !guessed || p.selfTransfer,
+      ...(p.ref || extra ? { info: { ...(p.ref ? { ref: p.ref } : {}), ...(extra || {}) } } : {}),
+    };
+  }
+  window.plnrPayments = { toEntry, transferPartner };
+
   function collect() {
     if (typeof window.plnrAddTx !== "function") return;
     const s = status();

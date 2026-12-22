@@ -1,0 +1,22 @@
+/* Import bank messages: start dialog + review list */
+.si-date{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 4px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;font-size:.85rem;color:var(--text-2)}
+.si-date input{background:transparent;border:0;color:var(--text);font:inherit;font-size:.95rem;color-scheme:dark light}
+.si-note{font-size:.74rem;color:var(--text-3);margin:6px 0 12px;line-height:1.4}
+.si-tools{display:flex;gap:14px;flex:none;margin:0 0 6px}
+.si-banks{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:9px 11px;border-radius:12px;font-size:.78rem;line-height:1.4;color:var(--text-2);background:color-mix(in srgb,var(--accent) 10%,transparent);border:1px solid color-mix(in srgb,var(--accent) 28%,transparent)}
+.si-banks .acc-link{white-space:nowrap}
+.si-list{display:flex!important;flex-direction:column;gap:2px}
+.si-row{display:grid;grid-template-columns:22px 32px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 6px;border-radius:12px;cursor:pointer}
+.si-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.si-row input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+.si-ico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:.95rem}
+.si-ico.in{background:#22c55e1f;color:#22c55e}.si-ico.out{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-2)}
+.si-mid{display:flex;flex-direction:column;min-width:0}
+.si-party{font-size:.88rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si-sub{font-size:.72rem;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si-maybe{font-size:.7rem;color:#f59e0b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si-row.maybe{opacity:.85}
+.si-amt{font-size:.88rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.si-amt.in{color:#22c55e}
+.si-empty{padding:20px 4px;text-align:center;color:var(--text-2)}
+#siAdd:disabled{opacity:.5;cursor:default}
