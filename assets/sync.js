@@ -76,7 +76,11 @@
   };
 
   /* ── Access token ── */
+  // Web: the token (1 hour, Drive app-folder only) is kept across reloads so opening the link syncs at once.
+  const TOK = "plnr-gtok";
   let token = "", tokenAt = 0, waiters = [];
+  if (!app) { try { const s = JSON.parse(localStorage.getItem(TOK) || "{}"); if (s.t) { token = s.t; tokenAt = s.at || 0; } } catch {} }
+  const keepToken = () => { if (!app) try { origSet.call(localStorage, TOK, JSON.stringify(token ? { t: token, at: tokenAt } : {})); } catch {} };
   const fresh = () => token && Date.now() - tokenAt < 50 * 60 * 1000;
   function settle(ok, val) { const w = waiters; waiters = []; w.forEach((f) => f(ok, val)); }
 
@@ -111,7 +115,7 @@
       loadGis().then(() => {
         gisClient = gisClient || google.accounts.oauth2.initTokenClient({
           client_id: CLIENT_ID, scope: SCOPE,
-          callback: (r) => { if (r?.access_token) { token = r.access_token; tokenAt = Date.now(); settle(true, token); } else settle(false, r?.error || "failed"); },
+          callback: (r) => { if (r?.access_token) { token = r.access_token; tokenAt = Date.now(); keepToken(); settle(true, token); } else settle(false, r?.error || "failed"); },
           error_callback: (e) => settle(false, e?.type === "popup_closed" ? "cancelled" : (e?.type || "failed")),
         });
         gisClient.requestAccessToken({ prompt: meta().email ? "" : "select_account", login_hint: meta().email || undefined });
@@ -123,7 +127,7 @@
   async function api(url, opts = {}) {
     const t = await getToken(false).catch(() => null) || await getToken(opts.interactive);
     const r = await fetch(url, { ...opts, headers: { Authorization: "Bearer " + t, ...(opts.headers || {}) } });
-    if (r.status === 401) { token = ""; throw new Error("expired"); }
+    if (r.status === 401) { token = ""; keepToken(); throw new Error("expired"); }
     if (!r.ok) throw new Error("drive-" + r.status);
     return r;
   }
@@ -290,7 +294,7 @@
     if (!confirm("Sign out of Google? Your data stays on this device; it just stops syncing.")) return;
     const t = token;
     origSet.call(localStorage, META, JSON.stringify({}));
-    token = ""; tokenAt = 0;
+    token = ""; tokenAt = 0; keepToken();
     if (t) fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(t), { method: "POST" }).catch(() => {});
     render();
     card({ title: "Signed out", body: "Sync is off. Your data is still on this device.", tone: "info" });
@@ -359,8 +363,19 @@
     card({ title: "Your data is only on this device", body: `${n} entries would be lost if this app's data is cleared. Tap to back up to Google (free, private).`, tone: "warn", onTap: signIn });
   }
 
+  /* Web, signed in, token expired: Google only renews it from a tap, so the first tap anywhere renews it
+     (an already-approved account needs no choice; the Google window closes by itself) and syncs. */
+  let renewing = false;
+  function renewOnTap(e) {
+    if (app || !meta().email || fresh() || renewing || busy) return;
+    if (e.target.closest?.("#settingsGoogle, #gsOverlay")) return;   // the Google row handles its own tap
+    renewing = true;
+    getToken(true).then(() => sync("both")).catch(() => {}).finally(() => { renewing = false; });
+  }
+
   function init() {
     addRow();
+    if (!app && meta().email) { loadGis().catch(() => {}); document.addEventListener("pointerup", renewOnTap, true); }
     if (meta().email) setTimeout(() => sync("both"), 1500);
     else setTimeout(backupNudge, 6000);
   }
