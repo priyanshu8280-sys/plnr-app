@@ -150,3 +150,8 @@ html.no-accounts #bankRail{display:none}
 .br-pay b{font-family:Geist Mono,monospace;font-size:12px;font-weight:500}
 .br-open{width:100%;margin-top:8px;padding:10px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--accent) 50%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--accent);font-family:Geist Mono,monospace;font-size:12px;cursor:pointer}
 @media (max-width:65.99rem){.br-recent,.br-io{display:none}.br-one{margin:4px 2px}}
+/* Bank page top bar: back on the left, bank name centred, month on the right */
+.bp-header{display:grid!important;grid-template-columns:1fr auto 1fr!important;align-items:center}
+.bp-header>.icon-btn{justify-self:start}
+.bp-header .bp-title{flex:none;text-align:center;justify-self:center}
+.bp-header .bp-month{justify-self:end}
