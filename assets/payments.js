@@ -112,6 +112,7 @@
     });
     const added = entries.length ? window.plnrAddTx(entries) : 0;
     window.plnrAlerts?.add(list);
+    if (added) window.plnrAsk?.queue(entries);   // "What was this for?" (its card follows the payment card)
     const selfOnly = list.filter((p) => p.selfTransfer && !counted);
     if (!added) {
       if (selfOnly.length) {
@@ -121,12 +122,12 @@
       return;
     }
     if (added === 1) {
-      const p = counting[0];
+      const p = counting[0], left = window.plnrAccounts?.afterPayment(p) || "";
       card({
         title: p.kind === "income" ? `${rupees(p.amount)} received${p.party ? " from " + p.party : ""}` : `${rupees(p.amount)} paid${p.party ? " to " + p.party : ""}`,
-        body: p.kind === "income"
+        body: (p.kind === "income"
           ? `Added to Monthly Income · one-time${bankLabel(p) ? " · into " + bankLabel(p) : ""}`
-          : `Added to Monthly Expenses${bankLabel(p) ? " · from " + bankLabel(p) : ""}`,
+          : `Added to Monthly Expenses${bankLabel(p) ? " · from " + bankLabel(p) : ""}`) + (left ? " · " + left : ""),
         tone: "good",
       });
     } else {

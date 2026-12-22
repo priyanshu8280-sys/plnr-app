@@ -1,0 +1,34 @@
+/* Bank accounts: summary card + sheet */
+.acc-card{display:block;width:100%;padding:16px 18px;text-align:left;font:inherit;color:inherit;cursor:pointer;border:1px solid var(--border)}
+.acc-top{display:flex;justify-content:space-between;align-items:center}
+.acc-h{font-size:.78rem;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3)}
+.acc-go{color:var(--text-3);font-size:.85rem}
+.acc-total{font-size:1.6rem;font-weight:700;margin:6px 0 2px}
+.acc-sub{font-size:.8rem;color:var(--text-2);margin-top:4px}
+.acc-warn{font-size:.78rem;color:#f59e0b;margin-top:4px}
+.acc-sum{grid-template-columns:repeat(3,1fr)}
+.al-sum-box.safe b{color:#22c55e}.al-sum-box.risk b{color:#f59e0b}.al-sum-box.frozen b{color:#ef4444}
+.acc-row{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;padding:10px 8px;border-radius:12px;cursor:pointer}
+.acc-row:hover,.acc-row:focus-visible{background:color-mix(in srgb,var(--text) 5%,transparent);outline:none}
+.acc-ico{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-weight:700;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.acc-row.risk .acc-ico{background:#f59e0b22;color:#f59e0b}
+.acc-row.frozen{opacity:.6}.acc-row.frozen .acc-ico{background:#ef444422;color:#ef4444}
+.acc-bal{font-weight:700;white-space:nowrap}
+.acc-set{font-weight:500;font-size:.78rem;color:var(--accent)}
+.acc-foot{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;margin-top:8px}
+.acc-link{border:0;background:transparent;color:var(--accent);font:inherit;font-size:.82rem;padding:8px 4px;cursor:pointer}
+.acc-link.danger{color:#ef4444}
+.acc-help{font-size:.8rem;color:var(--text-3);margin:4px 0 10px;line-height:1.45}
+.acc-big{font-size:1.9rem;font-weight:700;margin:8px 0 2px}
+.acc-big.frozen{color:#ef4444}
+.acc-seg{display:flex;gap:6px;margin:8px 0}
+.acc-seg button{flex:1;border:1px solid var(--border);background:transparent;color:var(--text-2);padding:8px 6px;border-radius:10px;font:inherit;font-size:.8rem;cursor:pointer}
+.acc-seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.acc-in{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.82rem;color:var(--text-2);margin:8px 0}
+.acc-in input,.acc-in select{flex:1;min-width:0;max-width:62%;background:color-mix(in srgb,var(--text) 6%,transparent);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px 10px;font:inherit}
+.acc-edits{max-height:52vh}
+.acc-edit{padding:12px 4px;border-bottom:1px solid var(--border)}
+.acc-edit-top{display:flex;justify-content:space-between;align-items:center}
+.acc-keep{font-size:.78rem;color:var(--text-3);display:flex;gap:6px;align-items:center}
+.ask-cats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+.acc-recent{max-height:34vh}

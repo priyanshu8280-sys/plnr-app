@@ -1,7 +1,7 @@
 /* plnr. Alerts: every auto-tracked payment (paid / received), newest first, with a cha-ching for money in. */
 (() => {
   const KEY = "plnr-alerts-v1";
-  const MAX = 300;
+  const MAX = 1000;   // also the history account balances are worked out from
   const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   let filter = "all";
@@ -62,6 +62,7 @@
       time: p.time || Date.now(),
       read: false,
       ...(p.selfTransfer ? { self: true } : {}),
+      ...(+p.bal > 0 || p.bal === 0 ? { bal: +p.bal } : {}),   // "Avl Bal" from the bank SMS
     }));
     const ids = new Set(all.map((a) => a.id));
     const merged = fresh.filter((f) => !ids.has(f.id)).concat(all).sort((a, b) => b.time - a.time);
