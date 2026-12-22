@@ -59,15 +59,32 @@
     let list = [];
     try { list = JSON.parse(app.takePayments() || "[]"); } catch { list = []; }
     if (!list.length) return;
-    // Self transfers: look in this batch and in recent alerts (the other half may have arrived earlier).
+    // Self transfers: your own name on the other side, or both halves of a move between your banks
+    // (look in this batch and in recent alerts: the other half may have arrived earlier).
+    const S = window.plnrSelf;
+    const counted = S ? S.counted() : true;
     let recent = [];
     try { recent = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]").filter((a) => Date.now() - a.time < 86400000); } catch {}
     const selfPairs = [];
     for (const p of list) {
+      if (S && S.isOwn(p.party)) p.selfTransfer = true;
       const q = transferPartner(p, [...list, ...recent]);
-      if (q) { p.selfTransfer = true; if (!list.includes(q)) selfPairs.push(q); }
+      if (q) { p.selfTransfer = true; if (!list.includes(q) && !q.self) { q.selfTransfer = true; selfPairs.push(q); } else q.selfTransfer = true; }   // an alert already marked self was never added
     }
-    if (selfPairs.length && window.plnrEachTx) {
+    if (!counted && S) {
+      // Late second half: the first half was already added to your totals; take it out (saved, restorable).
+      if (selfPairs.length) {
+        const dateOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+        const used = new Set();
+        S.remove((t, kind) => {
+          if (!/^UPI~/.test(t.desc || "") || used.has(t.id)) return false;
+          const q = selfPairs.find((q) => !q.taken && q.kind === kind && Math.abs(q.amount - t.amount) < 0.005 && t.date === dateOf(q.time));
+          if (!q) return false;
+          q.taken = true; used.add(t.id); return true;
+        });
+        window.plnrAlerts?.markSelf(selfPairs.map((q) => q.id));
+      }
+    } else if (selfPairs.length && window.plnrEachTx) {
       window.plnrEnsureCategory?.("income", "Self transfer"); window.plnrEnsureCategory?.("expense", "Self transfer");
       window.plnrEachTx((t, kind) => {
         const hit = selfPairs.find((q) => q.kind === kind && Math.abs(q.amount - t.amount) < 0.005 && /^UPI~/.test(t.desc || "")
@@ -76,7 +93,8 @@
         return false;
       });
     }
-    const entries = list.map((p) => {
+    const counting = counted ? list : list.filter((p) => !p.selfTransfer);
+    const entries = counting.map((p) => {
       const d = new Date(p.time || Date.now());
       const inc = p.kind === "income";
       // Money received is one-time income (unless it looks like salary / business); payments keep their guessed category.
@@ -92,11 +110,18 @@
         addCategory: !guessed || p.selfTransfer,
       };
     });
-    const added = window.plnrAddTx(entries);
-    if (!added) return;
+    const added = entries.length ? window.plnrAddTx(entries) : 0;
     window.plnrAlerts?.add(list);
+    const selfOnly = list.filter((p) => p.selfTransfer && !counted);
+    if (!added) {
+      if (selfOnly.length) {
+        const sum = selfOnly.reduce((a, p) => a + p.amount, 0);
+        card({ title: `${rupees(sum)} moved between your accounts`, body: "Self transfer · not counted as income or spending.", tone: "info" });
+      }
+      return;
+    }
     if (added === 1) {
-      const p = list[0];
+      const p = counting[0];
       card({
         title: p.kind === "income" ? `${rupees(p.amount)} received${p.party ? " from " + p.party : ""}` : `${rupees(p.amount)} paid${p.party ? " to " + p.party : ""}`,
         body: p.kind === "income"
@@ -105,8 +130,8 @@
         tone: "good",
       });
     } else {
-      const spent = list.filter((p) => p.kind !== "income").reduce((a, p) => a + p.amount, 0);
-      const got = list.filter((p) => p.kind === "income").reduce((a, p) => a + p.amount, 0);
+      const spent = counting.filter((p) => p.kind !== "income").reduce((a, p) => a + p.amount, 0);
+      const got = counting.filter((p) => p.kind === "income").reduce((a, p) => a + p.amount, 0);
       card({ title: `${added} payments added`, body: [spent ? `${rupees(spent)} spent` : "", got ? `${rupees(got)} received` : ""].filter(Boolean).join(" · "), tone: "good" });
     }
   }

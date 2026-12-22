@@ -31,3 +31,5 @@
 .al-main{min-width:0}
 .al-list{overflow-x:hidden}
 .al-title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.al-item.self .al-ico{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.al-item.self .al-amt{color:var(--text-2)}

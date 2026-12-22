@@ -61,12 +61,13 @@
       ref: p.ref || "",
       time: p.time || Date.now(),
       read: false,
+      ...(p.selfTransfer ? { self: true } : {}),
     }));
     const ids = new Set(all.map((a) => a.id));
     const merged = fresh.filter((f) => !ids.has(f.id)).concat(all).sort((a, b) => b.time - a.time);
     save(merged);
     updateBadge();
-    if (sound && fresh.some((f) => f.kind === "income") && document.visibilityState === "visible") ring();
+    if (sound && fresh.some((f) => f.kind === "income" && !f.self) && document.visibilityState === "visible") ring();
     if (document.getElementById("alOverlay")) render();
   }
 
@@ -85,14 +86,24 @@
     const all = load();
     const now = new Date();
     const thisMonth = all.filter((a) => { const d = new Date(a.time); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
-    const got = thisMonth.filter((a) => a.kind === "income").reduce((s, a) => s + a.amount, 0);
-    const paid = thisMonth.filter((a) => a.kind === "expense").reduce((s, a) => s + a.amount, 0);
-    const shown = all.filter((a) => filter === "all" || (filter === "in" ? a.kind === "income" : a.kind === "expense"));
+    const got = thisMonth.filter((a) => a.kind === "income" && !a.self).reduce((s, a) => s + a.amount, 0);
+    const paid = thisMonth.filter((a) => a.kind === "expense" && !a.self).reduce((s, a) => s + a.amount, 0);
+    const shown = all.filter((a) => filter === "all" || (!a.self && (filter === "in" ? a.kind === "income" : a.kind === "expense")));
     let html = "", lastDay = "";
     for (const a of shown) {
       const day = dayLabel(a.time);
       if (day !== lastDay) { html += `<li class="al-day">${esc(day)}</li>`; lastDay = day; }
       const inc = a.kind === "income";
+      if (a.self) {
+        const t = new Date(a.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+        const b = a.bank ? `${a.bank}${a.acct ? " ••" + a.acct : ""}` : "";
+        const m = [t, b ? (inc ? "into " : "from ") + b : "", "not counted"].filter(Boolean).join(" · ");
+        html += `<li class="al-item self${a.read ? "" : " new"}">
+        <span class="al-ico" aria-hidden="true">⇄</span>
+        <div class="al-main"><div class="al-title">Self transfer${a.party ? (inc ? " from " : " to ") + esc(a.party) : ""}</div><div class="al-meta">${esc(m)}</div></div>
+        <div class="al-amt">${rupees(a.amount)}</div></li>`;
+        continue;
+      }
       const time = new Date(a.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
       const bank = a.bank ? `${a.bank}${a.acct ? " ••" + a.acct : ""}` : "";
       const meta = [time, bank ? (inc ? "into " : "from ") + bank : "", a.app && a.app !== "Bank SMS" ? a.app : ""].filter(Boolean).join(" · ");
@@ -143,7 +154,15 @@
     });
   }
 
-  window.plnrAlerts = { add, open, ring, refresh: updateBadge };
+  /** Mark alerts as self transfers (the other half turned up later). */
+  function markSelf(ids) {
+    const want = new Set((ids || []).filter(Boolean));
+    if (!want.size) return;
+    const all = load(); let n = 0;
+    for (const a of all) if (want.has(a.id) && !a.self) { a.self = true; n++; }
+    if (n) { save(all); if (document.getElementById("alOverlay")) render(); }
+  }
+  window.plnrAlerts = { add, open, ring, markSelf, refresh: updateBadge };
   window.plnrOpenAlerts = open;
 
   function init() {
