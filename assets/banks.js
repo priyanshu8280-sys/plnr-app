@@ -82,7 +82,7 @@
       <button type="button" class="br-open" data-b="${esc(cur.id)}">Open full page ›</button>`;
   }
   function onRailClick(e) {
-    if (e.target.closest("[data-dd]")) { menuOpen = !menuOpen; renderRail(); return; }
+    if (e.target.closest("[data-dd]")) { if (isPhone()) { openBanksPage(); return; } menuOpen = !menuOpen; renderRail(); return; }
     const pick = e.target.closest("[data-pick]");
     if (pick) { if (pick.dataset.pick) localStorage.setItem(SEL, pick.dataset.pick); else localStorage.removeItem(SEL); menuOpen = false; window.plnrBuzz?.(8); renderRail(); return; }
     if (e.target.closest("[data-setup]")) { menuOpen = false; renderRail(); A()?.open(); return; }
@@ -130,6 +130,7 @@
     else if (a === "prev") { ym = shiftYm(ym, -1); renderPage(); }
     else if (a === "next") { if (ym < ymNow()) { ym = shiftYm(ym, 1); renderPage(); } }
     else if (a === "filter") { filter = t.dataset.f; renderPage(); }
+    else if (a === "remove") { if (cur.a && A().removeAccount(cur.a.id)) { history.back(); renderRail(); renderBanksPage(); } }
     else if (a === "edit") { if (cur.a) { history.back(); setTimeout(() => A().open("detail", cur.a.id), 320); } else { history.back(); setTimeout(() => A().open(), 320); } }
   }
 
@@ -216,6 +217,7 @@
             <div class="bp-chips">${[["all", "All"], ["in", "In"], ["out", "Out"], ["self", "⇄"]].map(([f, n]) => `<button type="button" class="al-chip ${filter === f ? "on" : ""}" data-act="filter" data-f="${f}">${n}</button>`).join("")}</div></div>
           <div class="bp-rows">${rows}</div>
         </section>
+        ${cur.a ? `<div class="bp-foot"><button type="button" class="bp-remove" data-act="remove">Remove this bank</button><small>Its payments and your budget entries stay.</small></div>` : ""}
       </div>`;
   }
 
@@ -325,10 +327,73 @@
       </div>`;
   }
 
-  window.plnrBanks = { open: openBank, render: renderRail, openTx };
+  /* ── Phones: a Banks section (bottom bar) — every bank on one smooth, full-width page ── */
+  const isPhone = () => matchMedia("(max-width: 65.99rem)").matches;
+  function openBanksPage() {
+    let p = document.getElementById("banksPage");
+    if (!p) {
+      p = document.createElement("div");
+      p.id = "banksPage"; p.className = "bank-page banks-page"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Your banks");
+      document.body.appendChild(p);
+      p.addEventListener("click", (e) => {
+        if (e.target.closest("[data-close]")) { history.back(); return; }
+        if (e.target.closest("[data-manage]")) { history.back(); setTimeout(() => A()?.open(), 320); return; }
+        const rm = e.target.closest("[data-rm]"); if (rm) { e.stopPropagation(); if (A().removeAccount(rm.dataset.rm)) { renderBanksPage(); renderRail(); } return; }
+        const r = e.target.closest("[data-b]"); if (r) openBank(r.dataset.b);
+      });
+      history.pushState({ banksPage: 1 }, "");
+    }
+    renderBanksPage();
+    requestAnimationFrame(() => p.classList.add("open"));
+    document.querySelectorAll('.tab-item[data-view="banks"]').forEach((t) => t.classList.add("active"));
+  }
+  function closeBanksPage() {
+    const p = document.getElementById("banksPage"); if (!p) return;
+    p.classList.remove("open"); setTimeout(() => p.remove(), 300);
+    document.querySelectorAll('.tab-item[data-view="banks"]').forEach((t) => t.classList.remove("active"));
+  }
+  addEventListener("popstate", () => { if (!document.getElementById("bankPage") && document.getElementById("banksPage")) closeBanksPage(); });
+  function renderBanksPage() {
+    const p = document.getElementById("banksPage"); if (!p) return;
+    const list = banks(), t = A()?.load().length ? A().totals() : null, now = new Date();
+    const rows = list.map((b) => {
+      const v = balanceOf(b), pays = paymentsOf(b).filter((x) => { const d = new Date(x.time); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() && !x.self; });
+      const inn = pays.filter((x) => x.kind === "income").reduce((s2, x) => s2 + (+x.amount || 0), 0), out = pays.filter((x) => x.kind !== "income").reduce((s2, x) => s2 + (+x.amount || 0), 0);
+      const tags = b.a ? [b.a.use === "business" ? "Business" : "Personal", b.a.risk === "risk" ? "At risk" : "Safe", b.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up";
+      return `<div class="bs-row ${b.status === "frozen" ? "frozen" : ""} ${b.risk === "risk" ? "risk" : ""}" data-b="${esc(b.id)}" role="button" tabindex="0">
+        <span class="br-ico" aria-hidden="true">${esc(short(b.name).slice(0, 1))}</span>
+        <span class="bs-mid"><b>${esc(b.name)}${b.acct ? ` <small>••${esc(String(b.acct).slice(-4))}</small>` : ""}</b><small>${esc(tags)}${inn || out ? ` · in ${rupees(inn)} · out ${rupees(out)}` : ""}</small></span>
+        <span class="bs-bal">${v.known ? rupees(v.amount) : "—"}</span>
+        ${b.a ? `<button type="button" class="bs-rm" data-rm="${esc(b.a.id)}" aria-label="Remove ${esc(b.name)}">✕</button>` : ""}</div>`;
+    }).join("") || `<div class="bd-empty">No banks yet.</div>`;
+    const tile = (n, v, c = "") => `<div class="bs-tile ${c}"><small>${n}</small><b>${rupees(v)}</b></div>`;
+    p.innerHTML = `<header class="header bp-header"><button type="button" class="icon-btn" data-close aria-label="Back">‹</button>
+        <div class="bp-title"><b>Banks</b><small>${list.length} bank${list.length === 1 ? "" : "s"}</small></div>
+        <button type="button" class="bp-edit" data-manage>Manage</button></header>
+      <div class="bs-main">
+        ${t ? `<section class="hero bs-hero"><div class="hero-label">Usable money</div><div class="hero-amount">${rupees(t.usable)}</div>
+          <div class="bs-tiles">${tile("Personal", t.personal)}${tile("Business", t.business)}${tile("Safe", t.safe, "safe")}${tile("At risk", t.risk, "risk")}${t.frozen ? tile("Frozen", t.frozen, "frozen") : ""}</div></section>` : ""}
+        <section class="card bs-list">${rows}</section>
+        <button type="button" class="bs-manage" data-manage>+ Add or change banks</button>
+      </div>`;
+  }
+  function addBanksTab() {
+    const bar = document.querySelector(".tab-bar");
+    if (!bar || bar.querySelector('[data-view="banks"]')) return !!bar;
+    const tasks = bar.querySelector('.tab-item[data-view="tasks"]');
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tab-item banks-tab"; b.dataset.view = "banks";
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg><span>Banks</span>`;
+    // Its own handler (capture), so plnr's tab switching doesn't look for a view that isn't there
+    b.addEventListener("click", (e) => { e.stopImmediatePropagation(); e.preventDefault(); window.plnrBuzz?.(8); openBanksPage(); }, true);
+    tasks ? tasks.after(b) : bar.appendChild(b);
+    return true;
+  }
+
+  window.plnrBanks = { open: openBank, render: renderRail, openTx, openBanks: openBanksPage };
   function init() {
     let tries = 0;
-    const t = setInterval(() => { renderRail(); if (document.getElementById("bankRail") || ++tries > 40) clearInterval(t); }, 300);
+    const t = setInterval(() => { renderRail(); const tab = addBanksTab(); if ((document.getElementById("bankRail") && tab) || ++tries > 40) clearInterval(t); }, 300);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   let pending = 0;

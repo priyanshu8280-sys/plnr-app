@@ -15,7 +15,7 @@
 
   /* ── Data ── */
   const load = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
-  const save = (a) => { localStorage.setItem(KEY, JSON.stringify(a)); redraw(); };
+  const save = (a) => { localStorage.setItem(KEY, JSON.stringify(a)); setTimeout(() => window.plnrAccounts?.relabelAlerts?.(), 0); redraw(); };
   const alerts = () => { try { const a = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
 
   /** "IDFC FIRST Bank" → "idfc", "Punjab National Bank" → "pnb", "YES Bank" → "yes". */
@@ -29,6 +29,14 @@
   /** The account a payment belongs to (same bank; same last digits when both are known). */
   function accountFor(p, list = load()) {
     const k = bankKey(p.bank);
+    // The last digits of the account win over the bank name in the message: banks and UPI apps sometimes
+    // name the wrong bank (a Canara ••7219 payment labelled "SBI ••7219").
+    const dd = last(p.acct);
+    if (dd.length >= 3) {
+      const byDigits = list.filter((a) => a.acct && last(a.acct).length >= 3 && (last(a.acct).endsWith(dd) || dd.endsWith(last(a.acct))));
+      if (byDigits.length === 1) return byDigits[0];
+      if (byDigits.length > 1) { const sb = byDigits.find((a) => bankKey(a.bank) === k); if (sb) return sb; }
+    }
     if (!k) return null;
     const same = list.filter((a) => bankKey(a.bank) === k);
     if (!same.length) return null;
@@ -88,6 +96,26 @@
       out.push({ key, bank: x.bank, acct: last(x.acct) });
     }
     return out;
+  }
+
+  /** Alerts saved with the wrong bank name get your account's bank (matched by account digits). */
+  function relabelAlerts() {
+    const list = load();
+    if (!list.some((a) => a.acct)) return;
+    let al; try { al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); } catch { return; }
+    let n = 0;
+    for (const x of al) { const a = last(x.acct).length >= 3 ? accountFor(x, list) : null; if (a && x.bank !== a.bank) { x.bank = a.bank; n++; } }
+    if (n) localStorage.setItem("plnr-alerts-v1", JSON.stringify(al));
+  }
+
+  /** Remove a bank (its payments and budget entries stay). */
+  function removeAccount(id, { ask = true } = {}) {
+    const a = load().find((x) => x.id === id);
+    if (!a) return false;
+    if (ask && !confirm(`Remove ${label(a)} from plnr.? Its payments and your budget entries stay; only this bank goes.`)) return false;
+    save(load().filter((x) => x.id !== id));
+    card({ title: "Bank removed", body: `${label(a)} is no longer in your banks.`, tone: "info" });
+    return true;
   }
 
   /* ── Summary card on the Budget page ── */
@@ -326,7 +354,7 @@
     };
     box.querySelector("#accDel").onclick = () => {
       if (!confirm(`Remove ${label(a)} from plnr.? Your payments and budget stay; only this account card goes.`)) return;
-      save(load().filter((x) => x.id !== a.id)); open("list");
+      save(load().filter((x) => x.id !== a.id)); relabelAlerts(); open("list");
     };
   }
 
@@ -405,10 +433,11 @@
     show();
   }
 
-  window.plnrAccounts = { load, open, close, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
+  window.plnrAccounts = { load, open, close, removeAccount, relabelAlerts, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
   window.plnrAsk = { queue: queueAsk, open: openAsk, list: askList };
 
   function init() {
+    setTimeout(relabelAlerts, 1500);
     let tries = 0;
     const t = setInterval(() => { redraw(); if (document.getElementById("accCard") || ++tries > 40) clearInterval(t); }, 250);
     if (/view=ask/.test(location.hash)) setTimeout(() => (askList().length ? openAsk() : window.plnrOpenAlerts?.()), 1800);

@@ -99,6 +99,8 @@
         return false;
       });
     }
+    // Your account's bank wins over the bank named in the message (matched by account digits)
+    for (const p of list) { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank; }
     const counting = counted ? list : list.filter((p) => !p.selfTransfer);
     const entries = counting.map((p) => {
       const d = new Date(p.time || Date.now());

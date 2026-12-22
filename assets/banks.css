@@ -155,3 +155,35 @@ html.no-accounts #bankRail{display:none}
 .bp-header>.icon-btn{justify-self:start}
 .bp-header .bp-title{flex:none;text-align:center;justify-self:center}
 .bp-header .bp-month{justify-self:end}
+
+/* Remove bank (bottom of a bank page) */
+.bp-foot{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 20px}
+.bp-remove{border:1px solid color-mix(in srgb,#ef4444 45%,transparent);background:color-mix(in srgb,#ef4444 8%,transparent);color:#ef4444;border-radius:12px;padding:10px 18px;font:inherit;font-size:.84rem;cursor:pointer}
+.bp-foot small{font-size:.72rem;color:var(--text-3)}
+
+/* Phones: Banks section in the bottom bar (the PC keeps the panel + dropdown) */
+.tab-item.banks-tab svg{width:18px;height:18px}
+@media (min-width:66rem){.tab-item.banks-tab{display:none!important}}
+html.no-accounts .tab-item.banks-tab{display:none!important}
+.banks-page .bs-main{max-width:720px;margin:0 auto;padding:12px 14px calc(110px + var(--safe-b,0px));display:grid;gap:12px}
+.bs-hero{margin:0!important}
+.bs-hero .hero-amount{margin:4px 0 12px}
+.bs-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.bs-tile{padding:10px;border-radius:12px;background:color-mix(in srgb,var(--surface) 55%,transparent);border:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+.bs-tile small{display:block;font-family:Geist Mono,monospace;font-size:9.5px;letter-spacing:1px;text-transform:uppercase;color:var(--text-3)}
+.bs-tile b{display:block;font-family:Geist Mono,monospace;font-size:14px;font-weight:500;margin-top:3px}
+.bs-tile.safe b{color:#22c55e}.bs-tile.risk b{color:#f59e0b}.bs-tile.frozen b{color:#ef4444}
+.bs-list{padding:6px!important;display:grid;gap:2px}
+.bs-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:12px 8px;border-radius:14px;cursor:pointer;transition:background .15s ease}
+.bs-row:active{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.bs-row .br-ico{width:34px;height:34px}
+.bs-mid{min-width:0}.bs-mid b{display:block;font-size:.95rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bs-mid b small{color:var(--text-3);font-size:.75rem;font-weight:400}
+.bs-mid>small{display:block;font-family:Geist Mono,monospace;font-size:10.5px;color:var(--text-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bs-bal{font-family:Geist Mono,monospace;font-weight:600;font-size:.92rem;white-space:nowrap}
+.bs-row.frozen{opacity:.65}.bs-row.risk .br-ico{background:#f59e0b22;color:#f59e0b}.bs-row.frozen .br-ico{background:#ef444422;color:#ef4444}
+.bs-rm{width:30px;height:30px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--text-3);cursor:pointer;font-size:12px}
+.bs-rm:hover{color:#ef4444;border-color:#ef4444}
+.bs-manage{padding:12px;border-radius:14px;border:1px dashed color-mix(in srgb,var(--accent) 50%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--accent);font:inherit;font-size:.86rem;cursor:pointer}
+.banks-page .bs-main>*{grid-area:auto!important}
+.banks-page .bs-main{grid-template-columns:minmax(0,1fr)!important}
+.bp-header .bp-edit{justify-self:end}

@@ -255,6 +255,7 @@
       card({ title: "This payment didn't go through", body: `${rupees(p.amount)} ${p.kind === "income" ? "from" : "to"} ${p.party || "someone"} shows as ${p.status}. Nothing was added.`, tone: "warn" });
       return { result: p.status, p };
     }
+    { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank; }   // ••7219 is your Canara account, whatever the message says
     const self = !!window.plnrSelf?.isOwn?.(p.party || p.vpa || "");
     if (self && !window.plnrSelf.counted()) {
       const r = upsertAlert(p, { self: true });
