@@ -5,6 +5,9 @@
 html, body { overflow-x: clip; }
 .view, .main, .p-main, .t-main { max-width: 100%; overflow-x: clip; }
 .sheet, .nm-card, .bank-page, .confirm-box, .pn-card, .tx-card, .cp-card { overflow-x: hidden !important; max-width: 100%; }
+/* …but keep their own size on a wide screen (this rule had made the calendar and other sheets fill the PC window) */
+.sheet { max-width: min(480px, 100%); }
+.confirm-box { max-width: min(340px, 100%); }
 .sheet, .nm-card, .bank-page { overscroll-behavior: contain; }
 .sheet *, .nm-card *, .bank-page * { min-width: 0; }
 .sheet, .nm-card, .bank-page { overflow-wrap: anywhere; }
