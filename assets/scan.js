@@ -48,6 +48,7 @@
     const flat = lines.join(" \n ");
     const out = { conf: {} };
     const set = (k, v, c = "high") => { if (v !== "" && v != null) { out[k] = v; out.conf[k] = c; } };
+    const own = (n) => !!(n && window.plnrSelf?.isOwn?.(n));
 
     // status
     if (/\b(failed|declined|unsuccessful|was not successful|could not be completed|reversed)\b/i.test(flat)) set("status", "failed");
@@ -58,10 +59,13 @@
     // kind
     const exp = /\b(paid to|sent to|you paid|payment to|transferred to|debited|money sent|paid successfully|pay again|fund transfer|beneficiary|amount paid|payment done|transfer to|you sent|paid ₹|sent ₹|paying)\b/i,
       inc = /\b(received from|paid you|sent you|credited|money received|has sent you|received|amount received|you received|added to your)\b/i;
-    if (exp.test(flat) && !/\b(paid you|sent you|received from|credited to your)\b/i.test(flat)) set("kind", "expense");
+    const sideName = (re) => { const i = lines.findIndex((l) => re.test(l)); if (i < 0) return ""; const r = lines[i].replace(re, "").trim(); return r || lines[i + 1] || ""; };
+    const toMe = own(sideName(/^to\b[:\s]*/i)), fromMe = own(sideName(/^from\b[:\s]*/i));
+    if (toMe && !fromMe) set("kind", "income");
+    else if (fromMe && !toMe) set("kind", "expense");
+    else if (exp.test(flat) && !/\b(paid you|sent you|received from|credited to your)\b/i.test(flat)) set("kind", "expense");
     else if (inc.test(flat)) set("kind", "income");
-    else if (/^\s*to\b/im.test(norm)) set("kind", "expense", "low");
-    else if (/^\s*from\b/im.test(norm)) set("kind", "income", "low");
+    else { const first = lines.find((l) => /^(to|from)\b/i.test(l)); if (first) set("kind", /^to/i.test(first) ? "expense" : "income", "low"); }
 
     // amount: a "₹ 1,234" line (the big one on the screen) or "₹" in a sentence
     let amt = null, amtConf = "high";
@@ -82,29 +86,40 @@
     else if ((m = /\b(\d{12})\b/.exec(norm))) set("ref", m[1], "low");
 
     // VPA and phone
-    if ((m = /\b([A-Za-z0-9._-]{2,40}@[A-Za-z]{2,20})\b/.exec(norm)) && !/@(gmail|yahoo|outlook|hotmail)\./i.test(m[0])) set("vpa", m[1].toLowerCase());
+    // your own name / UPI ID is printed on most receipts: skip it while looking for the other side
+    {
+      const vpas = [...norm.matchAll(/\b([A-Za-z0-9._-]{2,40}@[A-Za-z]{2,20})\b/g)].map((x) => x[1]).filter((v) => !/@(gmail|yahoo|outlook|hotmail)$/i.test(v) && !/@(gmail|yahoo|outlook|hotmail)\./i.test(v));
+      // the other person's UPI ID sits under their side: "From:" when you received, "To:" when you paid
+      const li = lines.findIndex((l) => (out.kind === "income" ? /^from\b/i : /^to\b/i).test(l) && /:/.test(l));
+      const theirs = li >= 0 ? vpas.find((x) => lines.slice(li, li + 3).join(" ").includes(x)) : "";
+      const v = (theirs && !own(theirs) && theirs) || vpas.find((x) => !own(x)) || vpas[0];
+      if (v) set("vpa", v.toLowerCase());
+    }
     if ((m = /(?:\+91[\s-]?)?\b([6-9]\d{9})\b/.exec(norm.replace(/(\d{5})\s(\d{5})/g, "$1$2")))) set("phone", m[1], "low");
 
     // the other person
-    let party = "";
+    let party = "", ownSeen = "";
+    const pick = (n) => { if (!n) return ""; if (own(n)) { ownSeen = ownSeen || n; return ""; } return n; };
     const nameAfter = (re) => {
       for (let i = 0; i < lines.length; i++) {
         const mm = re.exec(lines[i]);
         if (!mm) continue;
-        const rest = cleanName(lines[i].slice(mm.index + mm[0].length));
+        const rest = pick(cleanName(lines[i].slice(mm.index + mm[0].length)));
         if (rest) return rest;
-        const next = cleanName(lines[i + 1] || "");
-        if (next && !/₹|\d{6,}/.test(lines[i + 1])) return next;
+        const next = !/₹|\d{6,}/.test(lines[i + 1] || "") ? pick(cleanName(lines[i + 1] || "")) : "";
+        if (next) return next;
       }
       return "";
     };
     if (out.kind === "income") party = nameAfter(/^(received from|from|by)\b[:\s]*/i) || nameAfter(/\b(received from|paid you by|from|sent by|by)\b[:\s]*/i);
     else party = nameAfter(/^(paid successfully to|paid to|sent to|you paid|to)\b[:\s]*/i) || nameAfter(/\b(paid successfully to|paid to|sent to|payment to|transferred to|beneficiary(?: name)?|to)\b[:\s]*/i);
-    if (!party) { const mm = /(?:paid|sent|received|transferred)\s+₹?\s?[\d,.]+\s+(?:to|from)\s+([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|via|using|a\/c|at)\b|[.,\n]|$)/i.exec(norm); if (mm) party = cleanName(mm[1]); }
-    if (!party) { const mm = /\b(?:to|from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|a\/c|at)\b|[.,\n]|$)/i.exec(norm); if (mm) party = cleanName(mm[1]); }
+    if (!party) for (const mm of norm.matchAll(/(?:paid|sent|received|transferred)\s+₹?\s?[\d,.]+\s+(?:to|from)\s+([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|via|using|a\/c|at)\b|[.,\n]|$)/gi)) { party = pick(cleanName(mm[1])); if (party) break; }
+    if (!party) for (const mm of norm.matchAll(/\b(?:to|from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|a\/c|at)\b|[.,\n]|$)/gi)) { party = pick(cleanName(mm[1])); if (party) break; }
     // Some apps show only the name, big, right under the amount
-    if (!party) { const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l)); for (const l of i >= 0 ? [lines[i - 1], lines[i + 1], lines[i - 2]] : []) { const n = cleanName(l || ""); if (n && /^[A-Z][a-z]+(\s[A-Z][a-z.]+){0,3}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) { party = n; break; } } }
-    if (!party && out.vpa) party = cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " "));
+    if (!party) { const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l)); for (const l of i >= 0 ? [lines[i - 1], lines[i + 1], lines[i - 2]] : []) { const n = cleanName(l || ""); if (n && /^[A-Z][a-z]+(\s[A-Z][a-z.]+){0,3}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) { if (pick(n)) { party = n; break; } } } }
+    if (!party && out.vpa) party = pick(cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " ")));
+    // Only your own name anywhere: both sides are you (a real self transfer)
+    if (!party && ownSeen) party = ownSeen;
     if (party) set("party", party, out.vpa || /paid to|received from/i.test(flat) ? "high" : "low");
 
     // my bank and account
@@ -112,8 +127,10 @@
     const bankLine = lines.find((l) => !/@/.test(l) && /bank|a\/c|account|debited from|credited to|xx\d|•+\s?\d|\*{2,}\d/i.test(l) && BANKS.some(([re]) => re.test(l))) || "";
     const noVpa = norm.replace(/[\w.-]+@[\w.-]+/g, " ");
     for (const [re, name] of BANKS) if (re.test(bankLine || noVpa)) { set("bank", name, bankLine ? "high" : "low"); break; }
-    if ((m = /(?:a\/?c|acct|account|card)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?[\s:.]*[xX*•]*\s*[xX*•]+\s*(\d{3,6})\b/i.exec(norm)) || (m = /[xX*•]{2,}\s?(\d{3,4})\b/.exec(norm))
-      || (m = /\bbank\b\s*[-–:•·]+\s*(\d{4})\b/i.exec(norm))) set("acct", m[1].slice(-4));
+    const noVpa2 = norm.replace(/[•*xX.\w-]*@[\w.-]+/g, " ");
+    if ((bankLine && (m = /\bbank\b\s*[-–:•·]*\s*[xX*•]*\s*(\d{3,4})\b/i.exec(bankLine)))
+      || (m = /(?:a\/?c|acct|account|card)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?[\s:.]*[xX*•]*\s*[xX*•]+\s*(\d{3,6})\b/i.exec(noVpa2)) || (m = /[xX*•]{2,}\s?(\d{3,4})\b/.exec(noVpa2))
+      || (m = /\bbank\b\s*[-–:•·]*\s*(\d{4})\b/i.exec(noVpa2))) set("acct", m[1].slice(-4));
 
     // which app
     for (const [re, name] of APPS) if (re.test(norm)) { set("app", name); break; }
@@ -134,7 +151,12 @@
     if (!date && (m = /\b(\d{1,2})\s+([A-Za-z]{3,9})\b/.exec(norm)) && MON[m[2].slice(0, 3).toLowerCase()] != null) date = new Date(today.getFullYear(), MON[m[2].slice(0, 3).toLowerCase()], +m[1]);
     if (date && !isNaN(date) && date <= new Date(today.getTime() + 864e5)) set("date", iso(date));
     else set("date", iso(today), "low");
-    if ((m = /\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/i.exec(norm))) {
+    {
+      const times = [...norm.matchAll(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/gi)];
+      const firstLine = lines[0] || "";
+      m = times.find((t) => t[3]) || times.find((t) => !(firstLine.includes(t[0].trim()) && /^\d{1,2}:\d{2}$/.test(firstLine.split(/\s/)[0]))) || null;
+    }
+    if (m) {
       let h = +m[1]; const mi = +m[2], ap = (m[3] || "").toLowerCase();
       if (ap.startsWith("p") && h < 12) h += 12; if (ap.startsWith("a") && h === 12) h = 0;
       if (h < 24 && mi < 60) set("time", `${pad(h)}:${pad(mi)}`, ap ? "high" : "low");
@@ -256,7 +278,8 @@
       return { result: p.status, p };
     }
     { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank; }   // ••7219 is your Canara account, whatever the message says
-    const self = !!window.plnrSelf?.isOwn?.(p.party || p.vpa || "");
+    // Self transfer only when both sides are you: the reader found no one else's name (only yours)
+    const self = !!(p.party && window.plnrSelf?.isOwn?.(p.party));
     if (self && !window.plnrSelf.counted()) {
       const r = upsertAlert(p, { self: true });
       await keepShot([r.id], blob);

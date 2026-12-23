@@ -69,6 +69,30 @@
   }
   window.plnrPayments = { toEntry, transferPartner };
 
+  /** Put an already-listed payment into its bank (from the bank SMS), fix its budget entry, learn the app's bank. */
+  function linkBank(u) {
+    const a = window.plnrAlerts?.fill?.(u);
+    if (!a) return;
+    const acc = window.plnrAccounts?.accountFor?.(a);
+    const bank = acc?.bank || a.bank;
+    if (acc) window.plnrAccounts.learnApp?.(a.app, acc.id);
+    window.plnrAccounts?.relabelAlerts?.();
+    // The budget entry said "UPI~Google Pay--- …": name the bank instead
+    const day = (() => { const d = new Date(a.time); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
+    let done = false;
+    if (bank && window.plnrEachTx) window.plnrEachTx((t, kind) => {
+      if (done || kind !== a.kind || Math.abs(t.amount - a.amount) > 0.005 || t.date !== day) return false;
+      const m = /^UPI~([^-]*)---/.exec(t.desc || "");
+      if (!m || m[1] === bank || (m[1] !== a.app && m[1] !== "Bank")) return false;
+      t.desc = t.desc.replace(/^UPI~[^-]*---/, `UPI~${bank}---`);
+      if (a.ref && !t.info?.ref) t.info = { ...(t.info || {}), ref: a.ref };
+      done = true; return true;
+    });
+    window.plnrAccounts?.redraw?.();
+    const left = acc ? window.plnrAccounts.afterPayment?.(a) || "" : "";
+    if (bank) card({ title: `${rupees(a.amount)} ${a.kind === "income" ? "into" : "from"} ${bankLabel({ bank, acct: a.acct })}`, body: [a.app && a.app !== "Bank SMS" ? `${a.app} payment matched to your bank SMS` : "Matched to your bank SMS", left].filter(Boolean).join(" · "), tone: "info" });
+  }
+
   function collect() {
     if (typeof window.plnrAddTx !== "function") return;
     const s = status();
@@ -81,6 +105,21 @@
       list = list.filter((p) => !known.some((a) => (a.ref && p.ref && String(a.ref).toUpperCase() === String(p.ref).toUpperCase())
         || (a.source === "screenshot" && a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= 15 * 60000)));
     } catch {}
+    // Updates: the bank SMS for a payment already shown from an app notification that named no bank
+    // (from the phone, or a bank SMS up to 15 min after the Google Pay one): put that payment in its bank.
+    let updates = list.filter((p) => p.update);
+    list = list.filter((p) => !p.update);
+    try {
+      const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
+      list = list.filter((p) => {
+        if (!p.bank && !p.acct) return true;
+        const twin = known.find((a) => !a.bank && !a.self && a.app && a.app !== p.app && a.kind === p.kind
+          && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= 15 * 60000);
+        if (twin) { updates.push(p); return false; }
+        return true;
+      });
+    } catch {}
+    for (const u of updates) linkBank(u);
     if (!list.length) return;
     // Self transfers: your own name on the other side, or both halves of a move between your banks
     // (look in this batch and in recent alerts: the other half may have arrived earlier).

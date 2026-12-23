@@ -92,6 +92,17 @@
     const inHistory = (p) => known.some((a) => sameRef(a.ref, p.ref) || (a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005
       && (Math.abs(a.time - p.time) <= 180000 || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000))));
     const newHist = list.filter((p) => !inHistory(p));
+    // Already listed but without a bank (from a Google Pay notification): the SMS names it now
+    let linked = 0;
+    for (const p of list) {
+      if (newHist.includes(p) || (!p.bank && !p.acct)) continue;
+      const twin = known.find((a) => !a.bank && a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005 && (sameRef(a.ref, p.ref) || Math.abs(a.time - p.time) <= 600000));
+      if (!twin) continue;
+      const a = window.plnrAlerts?.fill?.(p, 600000);
+      const acc = a && window.plnrAccounts?.accountFor?.(a);
+      if (acc) { window.plnrAccounts.learnApp?.(a.app, acc.id); linked++; }
+    }
+    if (linked) window.plnrAccounts?.relabelAlerts?.();
     if (newHist.length) window.plnrAlerts?.add(newHist, { sound: false, read: true });
 
     // Budget: which ones are already there?

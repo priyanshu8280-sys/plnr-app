@@ -37,6 +37,11 @@
       if (byDigits.length === 1) return byDigits[0];
       if (byDigits.length > 1) { const sb = byDigits.find((a) => bankKey(a.bank) === k); if (sb) return sb; }
     }
+    // No bank in the message (a Google Pay notification): the bank this app was last seen paying from
+    if (!k && !dd && p.app && p.app !== "Bank SMS") {
+      const byApp = list.filter((a) => (a.apps || []).includes(p.app));
+      if (byApp.length === 1) return byApp[0];
+    }
     if (!k) return null;
     const same = list.filter((a) => bankKey(a.bank) === k);
     if (!same.length) return null;
@@ -106,6 +111,17 @@
     let n = 0;
     for (const x of al) { const a = last(x.acct).length >= 3 ? accountFor(x, list) : null; if (a && x.bank !== a.bank) { x.bank = a.bank; n++; } }
     if (n) localStorage.setItem("plnr-alerts-v1", JSON.stringify(al));
+  }
+
+  /** Remember which bank a UPI app uses (learnt when the bank's SMS matches the app's notification). */
+  function learnApp(app, id) {
+    if (!app || app === "Bank SMS" || !id) return;
+    const list = load();
+    const t = list.find((a) => a.id === id);
+    if (!t || (t.apps || []).includes(app)) return;
+    for (const a of list) if (a.apps) a.apps = a.apps.filter((x) => x !== app);
+    t.apps = [...(t.apps || []), app];
+    save(list);
   }
 
   /** Remove a bank (its payments and budget entries stay). */
@@ -435,7 +451,7 @@
     show();
   }
 
-  window.plnrAccounts = { load, open, close, removeAccount, relabelAlerts, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
+  window.plnrAccounts = { load, open, close, removeAccount, relabelAlerts, learnApp, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
   window.plnrAsk = { queue: queueAsk, open: openAsk, list: askList };
 
   function init() {

@@ -155,6 +155,29 @@
     });
   }
 
+  /** A later message about a payment already listed (the bank SMS after the Google Pay notification):
+      fill in its bank, account, reference and balance. Returns the alert, or null if none matches. */
+  function fill(u, windowMs = 15 * 60000) {
+    const all = load();
+    const key = (b) => window.plnrAccounts?.bankKey?.(b) || String(b || "").toLowerCase();
+    const kind = u.kind === "income" ? "income" : "expense";
+    const same = (a, b) => a && b && String(a).toUpperCase() === String(b).toUpperCase();
+    const cand = all.filter((a) => a.kind === kind && Math.abs(a.amount - (+u.amount || 0)) < 0.005
+      && (same(a.ref, u.ref) || (Math.abs(a.time - (u.time || 0)) <= windowMs && (!a.bank || !u.bank || key(a.bank) === key(u.bank)))));
+    cand.sort((x, y) => (Number(!!x.bank) - Number(!!y.bank)) || (Math.abs(x.time - u.time) - Math.abs(y.time - u.time)));
+    const a = cand[0];
+    if (!a) return null;
+    if (u.bank && (!a.bank || !a.acct)) a.bank = u.bank;
+    if (!a.acct && u.acct) a.acct = String(u.acct).slice(-4);
+    if (!a.ref && u.ref) a.ref = u.ref;
+    if (!a.party && u.party) a.party = u.party;
+    if (+u.bal > 0 || u.bal === 0) a.bal = +u.bal;
+    save(all);
+    updateBadge();
+    if (document.getElementById("alOverlay")) render();
+    return a;
+  }
+
   /** Mark alerts as self transfers (the other half turned up later). */
   function markSelf(ids) {
     const want = new Set((ids || []).filter(Boolean));
@@ -163,7 +186,7 @@
     for (const a of all) if (want.has(a.id) && !a.self) { a.self = true; n++; }
     if (n) { save(all); if (document.getElementById("alOverlay")) render(); }
   }
-  window.plnrAlerts = { add, open, ring, markSelf, refresh: updateBadge };
+  window.plnrAlerts = { add, fill, open, ring, markSelf, refresh: updateBadge };
   window.plnrOpenAlerts = open;
 
   function init() {
