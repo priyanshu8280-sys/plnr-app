@@ -302,7 +302,33 @@
     return round(+s.total + flowSince(+s.at || 0) + ((k.lent || 0) + (k.cash || 0) - +s.debts) - (+s.adj || 0));
   }
 
-  window.plnrDonut = ({ lbl, val, legend }) => {
+  /* Income − Expenses and your real money (calculator / banks) should agree. When they don't, say by how much,
+     and let you record the difference in one tap (money that left without a message: cash spent, mostly). */
+  function gapRow(legend, income, spent, money) {
+    const bn = window.plnrBudgetNow?.();
+    let row = document.getElementById("calcGap");
+    const here = bn && Math.abs(bn.income - income) < 0.5 && Math.abs(bn.spent - spent) < 0.5;   // the circle shows this month
+    const gap = round((income - spent) - money);
+    if (!legend || !here || Math.abs(gap) < 1) { row?.remove(); return; }
+    if (!row) { row = document.createElement("div"); row.id = "calcGap"; row.className = "calc-gap"; legend.after(row); }
+    row.innerHTML = `<span>Income − Expenses <b>${rupees(income - spent)}</b> · your money <b>${rupees(money)}</b><br>
+      <b class="${gap > 0 ? "neg" : "pos"}">${rupees(Math.abs(gap))} ${gap > 0 ? "spent, not recorded" : "money in, not recorded"}</b></span>
+      <button type="button" data-gaprec="${gap}">Record it</button>`;
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-gaprec]"); if (!b) return;
+    const gap = +b.dataset.gaprec, amt = Math.abs(gap), out = gap > 0;
+    if (!confirm(out
+      ? `Add ${rupees(amt)} to this month's expenses as "Not recorded (cash or other)"?\n\nYour banks and Remaining stay the same; Income − Expenses will match Remaining.`
+      : `Add ${rupees(amt)} to this month's income as "Not recorded money in"?\n\nYour banks and Remaining stay the same; Income − Expenses will match Remaining.`)) return;
+    const d = new Date(), p = (n) => String(n).padStart(2, "0");
+    window.plnrAddTx?.([{ kind: out ? "expense" : "income", amount: amt, date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+      desc: out ? "Not recorded (cash or other) · calculator check" : "Not recorded money in · calculator check", category: out ? "Other" : "One-time", addCategory: true }]);
+    window.plnrRedraw?.(); refresh();
+    card({ title: `${rupees(amt)} recorded`, body: "Income − Expenses now matches Remaining.", tone: "good" });
+  });
+
+  window.plnrDonut = ({ lbl, val, legend, income, spent }) => {
     if (!lbl || !val) return;
     // the same figure as Safe to spend: your calculator check, else banks + lent out + cash on hold
     const mn = window.plnrMoneyNow?.();
@@ -312,6 +338,8 @@
     val.textContent = rupees(r);
     val.title = mn.from === "calc" ? `From your calculator check (${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})` : "All banks + lent out + cash on hold";
     legend?.querySelectorAll(".leg-item").forEach((it) => { if (/^(Remaining|Over)\b/.test(it.textContent.trim())) it.lastChild.textContent = `Remaining ${rupees(r)}${mn.from === "calc" ? " · calculator" : " · banks"}`; });
+    const bn = window.plnrBudgetNow?.();
+    gapRow(legend, income ?? bn?.income ?? 0, spent ?? bn?.spent ?? 0, r);
   };
   function refresh() {
     const lbl = document.getElementById("donutLbl"), val = document.getElementById("donutVal");

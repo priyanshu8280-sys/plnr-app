@@ -50,3 +50,9 @@
 .calc-loose-one p { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
 .calc-loose-one p b { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .calc-banklist { animation: none; } .calc-more::after { transition: none; } }
+
+/* Income − Expenses vs your money, under the circle */
+.calc-gap { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); font-size: 12px; line-height: 1.5; color: var(--text-2); }
+.calc-gap b { color: var(--text); font-weight: 600; white-space: nowrap; }
+.calc-gap b.neg { color: #fb923c; } .calc-gap b.pos { color: #4ade80; }
+.calc-gap button { flex: none; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }

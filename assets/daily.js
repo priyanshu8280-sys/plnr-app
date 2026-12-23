@@ -83,6 +83,7 @@
   }
   window.plnrDaily = { render: () => render(), showSafe: () => showSafe() };
   window.plnrMoneyNow = () => { const now = new Date(); return moneyNow(month(ymOf(now))); };
+  window.plnrBudgetNow = () => { const m = month(ymOf(new Date())); return { income: m.income, spent: m.spent }; };
 
   /* ── Today card ── */
   function render() {

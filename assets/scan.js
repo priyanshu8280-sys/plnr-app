@@ -43,7 +43,10 @@
   function parse(raw) {
     const text = String(raw || "").replace(/\r/g, "");
     // OCR often reads ₹ as "%", "Z", "&", "¥", "€" or "£" right before a number
-    const norm = text.replace(/(^|\s)[%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\b)/gm, "$1₹").replace(/\bRs\.?\s?/gi, "₹").replace(/\bINR\s?/gi, "₹");
+    const norm = text
+      // a line that is only "F650", "X 1,200", "T250": the big amount, with ₹ read as a letter
+      .replace(/^[FfXxTt%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\s*$)/gm, "₹")
+      .replace(/(^|\s)[%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\b)/gm, "$1₹").replace(/\bRs\.?\s?/gi, "₹").replace(/\bINR\s?/gi, "₹");
     const lines = norm.split("\n").map((l) => l.trim()).filter(Boolean);
     const flat = lines.join(" \n ");
     const out = { conf: {} };
@@ -76,6 +79,12 @@
     // the ₹ sign itself not read: a line that is only an amount like "1,000" or "250.00"
     if (!amt) { const l = real.find((x) => /^\d{1,3}(,\d{2,3})+(\.\d{1,2})?$|^\d{1,6}\.\d{2}$/.test(x.replace(/\s/g, ""))); if (l) { amt = l.replace(/\s/g, ""); amtConf = "low"; } }
     if (!amt) { const m = /\b(?:debited|credited)\s+(?:by|with|for)\s+([\d,]+(?:\.\d{1,2})?)\b/i.exec(norm); if (m) amt = m[1]; }
+    // still nothing: a line that is only a number (2–7 digits), right after the "to / from" name or the status line
+    if (!amt) {
+      const i = lines.findIndex((l, j) => /^\d{2,7}$/.test(l.replace(/[,\s]/g, "")) && !/^(19|20)\d{2}$/.test(l.trim()) && j > 0
+        && /^(to|from|paid to|received from)\b|successful|completed|received|paid\b|@/i.test(lines.slice(Math.max(0, j - 3), j).join(" ")));
+      if (i >= 0) { amt = lines[i].replace(/[\s]/g, ""); amtConf = "low"; }
+    }
     if (amt) { const v = Math.round(parseFloat(amt.replace(/,/g, "")) * 100) / 100; if (v > 0 && v < 1e8) set("amount", v, amtConf); }
 
     // UPI ref / UTR / transaction id
@@ -152,7 +161,9 @@
     if (date && !isNaN(date) && date <= new Date(today.getTime() + 864e5)) set("date", iso(date));
     else set("date", iso(today), "low");
     {
-      const times = [...norm.matchAll(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/gi)];
+      const times = [...norm.matchAll(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/gi),
+        // the reader sometimes turns ":" into "." ("7.00 PM"): only with AM / PM, so amounts aren't taken as times
+        ...norm.matchAll(/\b(\d{1,2})\.(\d{2})\s*([ap]\.?m\.?)(?![a-z])/gi)];
       const firstLine = lines[0] || "";
       m = times.find((t) => t[3]) || times.find((t) => !(firstLine.includes(t[0].trim()) && /^\d{1,2}:\d{2}$/.test(firstLine.split(/\s/)[0]))) || null;
     }
@@ -182,6 +193,8 @@
   const sameName = (a, b) => { a = String(a || "").toLowerCase().split(/\s+/)[0]; b = String(b || "").toLowerCase().split(/\s+/)[0]; return a.length > 2 && a === b; };
   const dayDiff = (a, b) => Math.round((new Date(a) - new Date(b)) / 864e5);
   const tsOf = (p) => { const [y, mo, d] = p.date.split("-").map(Number); const [h, mi] = (p.time || "12:00").split(":").map(Number); return new Date(y, mo - 1, d, h, mi).getTime(); };
+  // names plnr writes when it doesn't know who it was: a screenshot's real name replaces them
+  const PLACEHOLDER = /^(unknown|someone|found by (calculator|balance) check|added from bank balance)/i;
   function alertFor(t) {
     return alertsLoad().find((a) => (a.kind === "income" ? "income" : "expense") === t.kind && Math.abs(a.amount - t.amount) < 0.005 && iso(new Date(a.time)) === t.date && (!a.party || !partyOf(t.desc) || sameName(a.party, partyOf(t.desc)))) || null;
   }
@@ -238,14 +251,19 @@
   const undoStack = [];
   function upsertAlert(p, opts = {}) {
     const all = alertsLoad();
-    let a = (p.ref && all.find((x) => x.ref && String(x.ref).toUpperCase() === p.ref)) || (opts.match && alertFor(opts.match)) || null;
+    // find it in the list that gets saved (alertFor reads its own copy: changes made there were lost)
+    const hit = (opts.match && alertFor(opts.match)) || (opts.match2 && alertFor(opts.match2));
+    let a = (p.ref && all.find((x) => x.ref && String(x.ref).toUpperCase() === p.ref)) || (hit && all.find((x) => x.id === hit.id)) || null;
     const before = a ? { ...a } : null;
     if (!a) {
       a = { id: `${tsOf(p)}-${p.kind}-${p.amount}`, kind: p.kind, amount: p.amount, party: p.party || "", bank: p.bank || "", acct: p.acct || "", app: p.app || "", ref: p.ref || "", time: tsOf(p), read: true, source: "screenshot" };
       if (opts.self) a.self = true;
       all.unshift(a); all.sort((x, y) => y.time - x.time);
     } else {
-      for (const k of ["party", "bank", "acct", "app", "ref"]) if (!a[k] && p[k]) a[k] = p[k];
+      // a stand-in entry ("Found by calculator check", added before the real details were known): the screenshot's details win
+      const standIn = PLACEHOLDER.test(a.party || "") || a.app === "Manual";
+      for (const k of ["party", "bank", "acct", "app", "ref"]) if (p[k] && (!a[k] || (standIn && (k === "party" || k === "app")))) a[k] = p[k];
+      if (standIn && p.time && p.conf?.time === "high" && iso(new Date(a.time)) === p.date) a.time = tsOf(p);
       if (opts.self) a.self = true;
       a.source = a.source || "screenshot";
     }
@@ -327,7 +345,7 @@
       if (confirm(`The screenshot is dated ${p.date}, the entry ${t.date}. Move the entry to ${p.date}?`)) { next.date = p.date; changes.push(`${t.date} → ${p.date}`); }
     }
     const nameNow = partyOf(t.desc);
-    if (p.party && (!nameNow || /^unknown/i.test(nameNow))) { next.desc = descFor({ ...p, bank: p.bank || A_bank(t.desc) }); changes.push(`${nameNow || "No name"} → ${p.party}`); }
+    if (p.party && (!nameNow || PLACEHOLDER.test(nameNow))) { next.desc = descFor({ ...p, bank: p.bank || A_bank(t.desc) }); changes.push(`${nameNow || "No name"} → ${p.party}`); }
     else if (!t.desc && p.party) { next.desc = descFor(p); changes.push(`+ ${p.party}`); }
     if (GENERIC.has(t.category || "") && t.category !== "Self transfer") {
       const c = guessCategory(p.kind, p.party, p.note);
@@ -353,7 +371,8 @@
       window.plnrEachTx?.((x) => { if (x.id !== t.id) return false; x.desc = next.desc; x.category = next.category; x.info = next.info; return true; });
       undoStack.push({ type: "update", id: t.id, prev });
     }
-    const r = upsertAlert({ ...p, date: next.date }, { match: { ...t, desc: next.desc } });
+    // look for its payment alert under the entry's old name first (it still has the stand-in name), then the new one
+    const r = upsertAlert({ ...p, date: next.date }, { match: { ...t, desc: prev.desc }, match2: { ...t, desc: next.desc } });
     if (!changes.length) undoStack.push({ type: "alert", r });
     await keepShot([r.id, t.id], blob);
     toast({
