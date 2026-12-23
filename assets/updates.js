@@ -1,7 +1,9 @@
 // Settings → "App updates" (Android app only): shows the version on this phone and checks GitHub on tap.
+// In a browser / installed PC app: a newly published version loads by itself (checked every few minutes and
+// when you come back to the window), quietly, when nothing is open on screen.
 (() => {
   const app = window.PlnrAndroid && typeof window.PlnrAndroid.appInfo === "function" ? window.PlnrAndroid : null;
-  if (!app) return;
+  if (!app) { webUpdates(); return; }
 
   let ready = false; // a newer version has been downloaded and is waiting to load
 
@@ -57,4 +59,27 @@
   document.addEventListener("DOMContentLoaded", addRow);
   // refresh the label whenever Settings opens
   document.addEventListener("click", (e) => { if (e.target.closest?.("#settingsBtn")) setTimeout(() => { if (!document.querySelector('#settingsUpdate[data-state="busy"]')) setRow(idleText(), ready ? "ready" : ""); }, 50); });
+
+  function webUpdates() {
+    let loaded = null, waiting = false;
+    const busy = () => !!document.querySelector(".nm-overlay, #sheet.open, dialog[open], .modal.open")
+      || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+    const load = () => { if (document.visibilityState === "hidden" || !busy()) location.reload(); };
+    async function check() {
+      try {
+        const r = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!r.ok) return;
+        const sha = (await r.json()).sha;
+        if (!sha) return;
+        if (!loaded) { loaded = sha; return; }
+        if (sha !== loaded) { waiting = true; load(); }
+      } catch {}
+    }
+    check();
+    setInterval(check, 5 * 60000);
+    setInterval(() => { if (waiting) load(); }, 15000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") check(); else if (waiting) location.reload();
+    });
+  }
 })();
