@@ -346,7 +346,7 @@
       if (ev.target.closest("[data-del]")) { if (confirm("Remove this screenshot from plnr.? (It stays in your gallery.)")) { await shotDel(x.id); showShot(); } return; }
       const v = ev.target.closest("[data-view]");
       if (v) { const big = document.createElement("div"); big.className = "tx-big"; big.innerHTML = `<img src="${v.dataset.view}" alt="Payment screenshot">`; big.onclick = () => big.remove(); document.body.appendChild(big); return; }
-      if (ev.target.closest("[data-edit]")) { close(); history.back(); setTimeout(() => window.plnrEditTx?.(e.kind, e.id), 360); }
+      if (ev.target.closest("[data-edit]")) { close(); if (document.getElementById("bankPage")) history.back(); document.getElementById("ckOverlay")?.remove(); setTimeout(() => window.plnrEditTx?.(e.kind, e.id), 360); }
     });
     o.querySelector("#txFile").addEventListener("change", async (ev) => {
       const f = ev.target.files?.[0]; if (!f) return;

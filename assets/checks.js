@@ -153,7 +153,7 @@
     let sel = typeof preBank === "string" ? preBank : "all";
     let cur = { g: [], u: [], d: [] };
     const logo = (b, sz) => window.plnrBanks?.logo?.(b, sz) || "";
-    const row = (y) => `<div class="ck-tx ${y.kind === "income" ? "in" : "out"}"><span class="ck-t">${esc(when(y.time))}</span><span class="ck-p">${esc(y.self ? "Self transfer" : y.party || (y.kind === "income" ? "Money in" : "Money out"))}${y.app && y.app !== "Bank SMS" ? ` <small>${esc(y.app)}</small>` : ""}</span><b>${y.kind === "income" ? "+" : "−"}${rupees(y.amount)}</b></div>`;
+    const row = (y) => `<div class="ck-tx ${y.kind === "income" ? "in" : "out"}" data-tx="${esc(y.id)}" role="button" tabindex="0" aria-label="Payment details"><span class="ck-t">${esc(when(y.time))}</span><span class="ck-p">${esc(y.self ? "Self transfer" : y.party || (y.kind === "income" ? "Money in" : "Money out"))}${y.app && y.app !== "Bank SMS" ? ` <small>${esc(y.app)}</small>` : ""}</span><b>${y.kind === "income" ? "+" : "−"}${rupees(y.amount)}</b><span class="ck-chev" aria-hidden="true">›</span></div>`;
     const draw = () => {
       const all = summary();
       const accOf = (x) => x.acc?.id || "";
@@ -202,6 +202,7 @@
     o.addEventListener("click", (e) => {
       if (e.target === o || e.target.closest(".al-x,[data-close]")) return close();
       const sb = e.target.closest("[data-sel]"); if (sb) { sel = sb.dataset.sel; draw(); return; }
+      const tx = e.target.closest("[data-tx]"); if (tx) { window.plnrBanks?.openTx?.(tx.dataset.tx); return; }   // the payment's details card
       const s = state();
       const ga = e.target.closest("[data-gap]"), gi = e.target.closest("[data-ignore]");
       const ma = e.target.closest("[data-msg]"), mi = e.target.closest("[data-nomsg]");

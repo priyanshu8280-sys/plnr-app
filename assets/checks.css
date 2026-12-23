@@ -52,3 +52,6 @@
 .ck-sum{display:flex;justify-content:space-between;padding:0 8px;font-size:.76rem;color:var(--text-3)}
 .ck-sum b{color:var(--text-2);font-variant-numeric:tabular-nums}
 .ck-what{font-size:.8rem;color:var(--text-2);line-height:1.45}
+.ck-tx{grid-template-columns:auto minmax(0,1fr) auto auto;cursor:pointer;border-radius:0 8px 8px 0;transition:background-color .15s ease}
+.ck-tx:hover,.ck-tx:active{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.ck-chev{color:var(--text-3);font-size:.9rem}
