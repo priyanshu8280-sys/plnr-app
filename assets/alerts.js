@@ -109,6 +109,7 @@
   }
 
   function render() {
+    const hasBanks = (window.plnrAccounts?.load?.() || []).length > 0;
     const o = document.getElementById("alOverlay");
     if (!o) return;
     const all = load();
@@ -137,7 +138,7 @@
       const meta = [time, bank ? (inc ? "into " : "from ") + bank : "", a.app && a.app !== "Bank SMS" ? a.app : ""].filter(Boolean).join(" · ");
       html += `<li class="al-item ${inc ? "in" : "out"}${a.read ? "" : " new"}">
         <span class="al-ico" aria-hidden="true">${inc ? "↓" : "↑"}</span>
-        <div class="al-main"><div class="al-title">${inc ? "Received" : "Paid"}${a.party ? (inc ? " from " : " to ") + esc(a.party) : ""}</div><div class="al-meta">${esc(meta)}</div></div>
+        <div class="al-main"><div class="al-title">${inc ? "Received" : "Paid"}${a.party ? (inc ? " from " : " to ") + esc(a.party) : ""}</div><div class="al-meta">${esc(meta)}</div>${!a.bank && hasBanks ? `<div class="al-pickwrap" data-for="${esc(a.id)}"><button type="button" class="al-pick" data-pick="${esc(a.id)}">Which bank? ›</button></div>` : ""}</div>
         <div class="al-amt">${inc ? "+" : "−"}${rupees(a.amount)}</div></li>`;
     }
     if (!shown.length) html = `<li class="al-empty">${all.length ? "Nothing here yet." : "When you pay or get paid by UPI, it shows up here."}</li>`;
@@ -175,6 +176,17 @@
     o.querySelector(".al-x").addEventListener("click", close);
     o.addEventListener("click", (e) => { if (e.target === o) close(); });
     o.querySelectorAll(".al-chip").forEach((c) => c.addEventListener("click", () => { filter = c.dataset.f; render(); }));
+    // "Which bank?" for a payment that named no bank (a Google Pay notification with no bank SMS)
+    o.addEventListener("click", (e) => {
+      const pk = e.target.closest("[data-pick]");
+      if (pk) {
+        const wrap = pk.parentNode, list = window.plnrAccounts?.load?.() || [];
+        wrap.innerHTML = list.map((acc) => `<button type="button" class="al-bankchip" data-assign="${esc(pk.dataset.pick)}" data-acc="${esc(acc.id)}">${window.plnrBanks?.logo?.(acc.bank, "sm") || ""}${esc(acc.bank)}${acc.acct ? " ••" + esc(String(acc.acct).slice(-4)) : ""}</button>`).join("");
+        return;
+      }
+      const as = e.target.closest("[data-assign]");
+      if (as) assignBank(as.dataset.assign, as.dataset.acc);
+    });
     o.querySelector(".al-clear").addEventListener("click", () => {
       if (!load().length) return;
       if (!confirm("Clear all payment alerts? Your budget entries stay.")) return;
@@ -203,6 +215,23 @@
     updateBadge();
     if (document.getElementById("alOverlay")) render();
     return a;
+  }
+
+  /** Put a payment that named no bank into one of your banks (you picked it). */
+  function assignBank(id, accId) {
+    const acc = (window.plnrAccounts?.load?.() || []).find((x) => x.id === accId);
+    const a = load().find((x) => x.id === id);
+    if (!acc || !a) return;
+    const u = { kind: a.kind, amount: a.amount, time: a.time, ref: a.ref, bank: acc.bank, acct: acc.acct ? String(acc.acct).slice(-4) : "", manual: true };
+    if (window.plnrPayments?.linkBank) window.plnrPayments.linkBank(u);   // fills it, renames its budget entry, learns the app's bank
+    else {
+      const all = load(), x = all.find((y) => y.id === id);
+      if (x) { x.bank = u.bank; if (u.acct) x.acct = u.acct; save(all); }
+      window.plnrAccounts?.learnApp?.(a.app, acc.id);
+      window.plnrAccounts?.redraw?.();
+    }
+    updateBadge();
+    if (document.getElementById("alOverlay")) render();
   }
 
   /** Mark alerts as self transfers (the other half turned up later). */

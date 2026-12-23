@@ -67,7 +67,7 @@
       ...(p.ref || extra ? { info: { ...(p.ref ? { ref: p.ref } : {}), ...(extra || {}) } } : {}),
     };
   }
-  window.plnrPayments = { toEntry, transferPartner };
+  window.plnrPayments = { toEntry, transferPartner, linkBank: (u) => linkBank(u) };
 
   /** Put an already-listed payment into its bank (from the bank SMS), fix its budget entry, learn the app's bank. */
   function linkBank(u) {
@@ -90,7 +90,7 @@
     });
     window.plnrAccounts?.redraw?.();
     const left = acc ? window.plnrAccounts.afterPayment?.(a) || "" : "";
-    if (bank) card({ title: `${rupees(a.amount)} ${a.kind === "income" ? "into" : "from"} ${bankLabel({ bank, acct: a.acct })}`, body: [a.app && a.app !== "Bank SMS" ? `${a.app} payment matched to your bank SMS` : "Matched to your bank SMS", left].filter(Boolean).join(" · "), tone: "info" });
+    if (bank) card({ title: `${rupees(a.amount)} ${a.kind === "income" ? "into" : "from"} ${bankLabel({ bank, acct: a.acct })}`, body: [u.manual ? (a.app && a.app !== "Bank SMS" ? `${a.app} payments will go here from now on` : "Put in this bank") : a.app && a.app !== "Bank SMS" ? `${a.app} payment matched to your bank SMS` : "Matched to your bank SMS", left].filter(Boolean).join(" · "), tone: "info" });
   }
 
   function collect() {
