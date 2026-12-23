@@ -216,10 +216,33 @@
   window.plnrAlerts = { add, fill, open, ring, markSelf, route, relink: () => { const a = load(); save(a); }, refresh: updateBadge };
   window.plnrOpenAlerts = open;
 
+  /* One-time tidy: a screenshot read wrongly as a self transfer (your name on the "To:" side, before that was
+     fixed) left a bank-less "Self transfer" next to the real payment of the same amount that day. Remove it,
+     moving its screenshot onto the real payment. The deletion syncs to your other devices. */
+  async function dropScreenshotSelfDupes() {
+    const all = load();
+    const day = (t) => new Date(t).toDateString();
+    let n = 0;
+    for (const b of all.filter((a) => a.self && a.source === "screenshot" && !a.bank && !a.peer)) {
+      const real = all.find((x) => x !== b && !x.self && Math.abs(x.amount - b.amount) < 0.005 && day(x.time) === day(b.time));
+      if (!real) continue;
+      try {
+        const rec = await window.plnrShots?.get?.(b.id);
+        if (rec?.blob && !(await window.plnrShots.get(real.id))) await window.plnrShots.put(real.id, rec.blob);
+        if (rec) await window.plnrShots.del(b.id);
+      } catch {}
+      b._drop = true; n++;
+    }
+    if (!n) return;
+    save(load().filter((a) => !all.some((b) => b._drop && b.id === a.id)));
+    updateBadge();
+    if (document.getElementById("alOverlay")) render();
+  }
+
   function init() {
     addButton();
     if (/view=alerts/.test(location.hash)) setTimeout(open, 600);
-    setTimeout(() => { const a = load(); const before = JSON.stringify(a); save(a); if (JSON.stringify(a) !== before && document.getElementById("alOverlay")) render(); }, 1800);   // pair self transfers already saved
+    setTimeout(() => { const a = load(); const before = JSON.stringify(a); save(a); if (JSON.stringify(a) !== before && document.getElementById("alOverlay")) render(); dropScreenshotSelfDupes(); }, 1800);   // pair self transfers already saved
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   window.addEventListener("storage", (e) => { if (e.key === KEY) updateBadge(); });
