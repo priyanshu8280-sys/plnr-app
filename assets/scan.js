@@ -85,6 +85,11 @@
         && /^(to|from|paid to|received from)\b|successful|completed|received|paid\b|@/i.test(lines.slice(Math.max(0, j - 3), j).join(" ")));
       if (i >= 0) { amt = lines[i].replace(/[\s]/g, ""); amtConf = "low"; }
     }
+    // no ₹ seen and the number starts with 7 / 2: the reader may have turned "₹" into that digit ("₹650" → "7650")
+    if (amt && amtConf === "low" && /^[72]\d{2,}/.test(amt.replace(/,/g, ""))) {
+      const alt = parseFloat(amt.replace(/,/g, "").slice(1));
+      if (alt > 0) out.altAmount = alt;
+    }
     if (amt) { const v = Math.round(parseFloat(amt.replace(/,/g, "")) * 100) / 100; if (v > 0 && v < 1e8) set("amount", v, amtConf); }
 
     // UPI ref / UTR / transaction id
@@ -309,6 +314,12 @@
       undoStack.push({ type: "alert", r });
       toast({ title: `Self transfer · ${rupees(p.amount)}`, lines: ["Money moved between your own accounts", "Kept in Alerts, not counted"], alertId: r.id });
       return { result: "self", p };
+    }
+    // "₹650" read as "7650": if a payment for the shorter amount is already there, it's that one; otherwise ask
+    if (p.altAmount) {
+      const ma = findMatches({ ...p, amount: p.altAmount });
+      if (ma.level === "exact" || ma.level === "likely") { p.amount = p.altAmount; }
+      else if (confirm(`Is this payment ${rupees(p.altAmount)}?\n\nThe screenshot reads ${rupees(p.amount)}, but the "₹" sign may have been read as a digit.\n\nOK = ${rupees(p.altAmount)} · Cancel = ${rupees(p.amount)}`)) p.amount = p.altAmount;
     }
     const m = findMatches(p);
     if (m.level === "exact" || m.level === "likely") return update(m.list[0], p, blob, m.alert);
