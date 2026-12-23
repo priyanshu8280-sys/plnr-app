@@ -181,7 +181,10 @@
     if (!added) {
       if (selfOnly.length) {
         const sum = selfOnly.reduce((a, p) => a + p.amount, 0);
-        card({ title: `${rupees(sum)} moved between your accounts`, body: "Self transfer · not counted as income or spending.", tone: "info" });
+        // after alerts.add the halves are paired: name the two banks
+        let routeTxt = "";
+        try { const al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); const x = al.find((a) => a.self && selfOnly.some((p) => a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) < 60000)); if (x) routeTxt = window.plnrAlerts?.route?.(x) || ""; } catch {}
+        card({ title: `${rupees(sum)} moved between your accounts`, body: [routeTxt, "Self transfer · both balances updated · not counted as income or spending"].filter(Boolean).join(" · "), tone: "info" });
       }
       return;
     }

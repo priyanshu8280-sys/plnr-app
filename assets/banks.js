@@ -228,7 +228,7 @@
       const d = new Date(x.time), day = d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
       const head = day !== lastDay ? `<div class="date-group">${esc(day)}</div>` : ""; lastDay = day;
       const inc = x.kind === "income";
-      const who = x.self ? "Self transfer" + (x.party ? (inc ? " from " : " to ") + x.party : "") : (x.party || (inc ? "Money in" : "Money out"));
+      const who = x.self ? (window.plnrAlerts?.route?.(x) || "Self transfer") : (x.party || (inc ? "Money in" : "Money out"));
       const meta = [x.app && x.app !== "Bank SMS" ? x.app : x.app ? "Bank SMS" : "", x.ref ? "Ref ••" + String(x.ref).slice(-6) : "", x.self ? "not counted" : ""].filter(Boolean).join(" · ");
       return `${head}<div class="entry bp-entry ${x.self ? "self" : ""}" data-tx="${esc(x.id)}" role="button" tabindex="0"><div class="entry-date">${esc(d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }))}</div>
         <div class="entry-mid"><div class="entry-desc">${esc(who)}</div><div class="entry-cat">${esc(meta)}</div></div>
@@ -313,10 +313,10 @@
       <div class="tx-top"><span class="tx-ico">${x.self ? "⇄" : inc ? "↙" : "↗"}</span><span class="tx-topacts"><button type="button" class="tx-cam" data-add aria-label="Add screenshot" title="Add the payment screenshot">📷</button><button type="button" class="al-x" data-x aria-label="Close">✕</button></span></div>
       <div class="tx-kind">${x.self ? "Self transfer" : inc ? "Money in" : "Money out"}</div>
       <div class="tx-amt">${x.self ? "" : inc ? "+" : "−"}${rupees(x.amount)}</div>
-      <div class="tx-who">${esc(x.party || (inc ? "Unknown sender" : "Unknown"))}</div>
+      <div class="tx-who">${esc(x.self ? (window.plnrAlerts?.route?.(x) || "Between your accounts") : (x.party || (inc ? "Unknown sender" : "Unknown")))}</div>
       <div class="tx-rows">
         ${row("When", esc(d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) + " · " + d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })))}
-        ${row(inc ? "Into" : "From", esc(bankLbl))}
+        ${x.self ? row("From", esc(inc ? (x.peer ? x.peer.bank + (x.peer.acct ? " ••" + String(x.peer.acct).slice(-4) : "") : "Your other account") : bankLbl)) + row("To", esc(inc ? bankLbl : (x.peer ? x.peer.bank + (x.peer.acct ? " ••" + String(x.peer.acct).slice(-4) : "") : "Your other account"))) : row(inc ? "Into" : "From", esc(bankLbl))}
         ${row("App", esc(x.app || ""))}
         ${x.ref ? row("UPI ref", esc(x.ref), `<button type="button" class="tx-copy" data-copy="${esc(x.ref)}">Copy</button>`) : ""}
         ${row("Category", esc(x.self ? "Self transfer · not counted" : e?.category || ""))}

@@ -7,7 +7,33 @@
   let filter = "all";
 
   const load = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
-  const save = (a) => { try { localStorage.setItem(KEY, JSON.stringify(a.slice(0, MAX))); } catch {} };
+  const save = (a) => { linkPairs(a); try { localStorage.setItem(KEY, JSON.stringify(a.slice(0, MAX))); } catch {} };
+
+  /* ── Self transfers: pair the two halves (money out of one of your banks, the same amount into another
+     of your banks within 15 min) so each knows the other bank. Both banks' balances count their half. ── */
+  const lbl = (b, acct) => b ? b + (acct ? " ••" + String(acct).slice(-4) : "") : "";
+  function linkPairs(all) {
+    const A = window.plnrAccounts;
+    const accOf = (x) => A?.accountFor?.(x) || null;
+    const key = (x) => accOf(x)?.id || (A?.bankKey?.(x.bank) || String(x.bank || "").toLowerCase());
+    const outs = all.filter((x) => x.kind === "expense" && x.bank && !x.peer);
+    for (const o of outs) {
+      const ko = key(o);
+      const i = all.find((x) => x.kind === "income" && x.bank && !x.peer && Math.abs(x.amount - o.amount) < 0.005
+        && Math.abs(x.time - o.time) <= 15 * 60000 && key(x) !== ko
+        && (x.self || o.self || (accOf(x) && accOf(o))));   // both are your banks, or already known as self
+      if (!i) continue;
+      o.self = i.self = true;
+      o.peer = { bank: i.bank, acct: i.acct || "", id: i.id };
+      i.peer = { bank: o.bank, acct: o.acct || "", id: o.id };
+    }
+  }
+  /** "Kotak Bank ••6995 → HDFC Bank ••0381" for a self transfer ("→ your other account" when the other half is unknown). */
+  function route(a) {
+    const me = lbl(a.bank, a.acct), other = a.peer ? lbl(a.peer.bank, a.peer.acct) : "";
+    if (a.kind === "income") return `${other || "Your other account"} → ${me || "this account"}`;
+    return `${me || "This account"} → ${other || "your other account"}`;
+  }
 
   /* ── Sound ── */
   let audio;
@@ -95,13 +121,13 @@
       const day = dayLabel(a.time);
       if (day !== lastDay) { html += `<li class="al-day">${esc(day)}</li>`; lastDay = day; }
       const inc = a.kind === "income";
+      if (a.self && a.kind === "income" && a.peer && shown.some((x) => x.id === a.peer.id)) continue;   // one row per transfer: the "out" half shows the route
       if (a.self) {
         const t = new Date(a.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-        const b = a.bank ? `${a.bank}${a.acct ? " ••" + a.acct : ""}` : "";
-        const m = [t, b ? (inc ? "into " : "from ") + b : "", "not counted"].filter(Boolean).join(" · ");
+        const m = [t, "not counted"].join(" · ");
         html += `<li class="al-item self${a.read ? "" : " new"}">
         <span class="al-ico" aria-hidden="true">⇄</span>
-        <div class="al-main"><div class="al-title">Self transfer${a.party ? (inc ? " from " : " to ") + esc(a.party) : ""}</div><div class="al-meta">${esc(m)}</div></div>
+        <div class="al-main"><div class="al-title">Self transfer</div><div class="al-route">${esc(route(a))}</div><div class="al-meta">${esc(m)}</div></div>
         <div class="al-amt">${rupees(a.amount)}</div></li>`;
         continue;
       }
@@ -186,12 +212,13 @@
     for (const a of all) if (want.has(a.id) && !a.self) { a.self = true; n++; }
     if (n) { save(all); if (document.getElementById("alOverlay")) render(); }
   }
-  window.plnrAlerts = { add, fill, open, ring, markSelf, refresh: updateBadge };
+  window.plnrAlerts = { add, fill, open, ring, markSelf, route, relink: () => { const a = load(); save(a); }, refresh: updateBadge };
   window.plnrOpenAlerts = open;
 
   function init() {
     addButton();
     if (/view=alerts/.test(location.hash)) setTimeout(open, 600);
+    setTimeout(() => { const a = load(); const before = JSON.stringify(a); save(a); if (JSON.stringify(a) !== before && document.getElementById("alOverlay")) render(); }, 1800);   // pair self transfers already saved
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   window.addEventListener("storage", (e) => { if (e.key === KEY) updateBadge(); });
