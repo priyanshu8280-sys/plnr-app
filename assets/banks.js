@@ -402,6 +402,7 @@
       p.addEventListener("click", (e) => {
         if (e.target.closest("[data-close]")) { history.back(); return; }
         if (e.target.closest("[data-manage]")) { history.back(); setTimeout(() => A()?.open(), 320); return; }
+        if (e.target.closest("[data-payapps]")) { window.plnrPayApps?.open(); return; }
         const rm = e.target.closest("[data-rm]"); if (rm) { e.stopPropagation(); if (A().removeAccount(rm.dataset.rm)) { renderBanksPage(); renderRail(); } return; }
         const r = e.target.closest("[data-b]"); if (r) openBank(r.dataset.b);
       });
@@ -439,6 +440,7 @@
           <div class="bs-tiles">${tile("Personal", t.personal)}${tile("Business", t.business)}${tile("Safe", t.safe, "safe")}${tile("Unsafe", t.risk, "risk")}${t.frozen ? tile("Frozen", t.frozen, "frozen") : ""}</div></section>` : ""}
         <section class="card bs-list">${rows}</section>
         <button type="button" class="bs-manage" data-manage>+ Add or change banks</button>
+        <button type="button" class="bs-manage bs-apps" data-payapps>Payment apps · Google Pay, PhonePe… ›</button>
       </div>`;
   }
   function addBanksTab() {

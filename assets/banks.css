@@ -217,3 +217,15 @@ html.no-accounts .tab-item.banks-tab{display:none!important}
 .bk-logo.xs>b{font-size:6.5px}
 .bk-logo.xs>img{padding:1.5px}
 .bk-logo.xs>img.tiny,.bk-logo.xs>img.wide{padding:1px}
+/* Payment apps sheet */
+.pa-list{display:flex!important;flex-direction:column;gap:12px}
+.pa-row{padding:10px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--text) 3%,transparent)}
+.pa-bank{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.pa-bank>span{display:flex;flex-direction:column;font-size:.9rem;color:var(--text)}
+.pa-bank small{color:var(--text-3);font-size:.72rem}
+.pa-bank .pa-now{color:var(--accent)}
+.pa-apps{display:flex;flex-wrap:wrap;gap:6px}
+.pa-app{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:transparent;color:var(--text-2);border-radius:999px;padding:4px 10px 4px 5px;font:inherit;font-size:.74rem;cursor:pointer}
+.pa-app.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text)}
+.pa-app.seen{border-style:dashed;border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+.bs-apps{margin-top:10px}

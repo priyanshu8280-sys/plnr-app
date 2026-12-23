@@ -22,6 +22,32 @@
     return idx;
   }
 
+  /* ── The app each bank is used through: set by you in "Payment apps", or learnt from payments plnr has
+     seen come through an app (notifications, screenshots) for that bank. Bank SMS name no app. ── */
+  const APPS = ["Google Pay", "PhonePe", "Paytm", "Navi", "BHIM", "CRED", "Amazon Pay", "WhatsApp Pay", "MobiKwik"];
+  let learnt = null, learntAt = 0;
+  function learntApps() {
+    if (learnt && Date.now() - learntAt < 5000) return learnt;
+    learnt = new Map(); learntAt = Date.now();
+    const A = window.plnrAccounts; if (!A) return learnt;
+    const list = A.load(), counts = new Map();
+    let al = []; try { al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); } catch {}
+    for (const a of al) {
+      if (!isApp(a.app) || !a.bank) continue;
+      const acc = A.accountFor(a, list); if (!acc) continue;
+      const c = counts.get(acc.id) || {}; c[nice(a.app)] = (c[nice(a.app)] || 0) + 1; counts.set(acc.id, c);
+    }
+    for (const [id, c] of counts) learnt.set(id, Object.entries(c).sort((x, y) => y[1] - x[1])[0][0]);
+    return learnt;
+  }
+  /** The app for payments of this bank account ({bank, acct}), or "". */
+  function viaFor(p) {
+    const A = window.plnrAccounts; if (!A || !p) return "";
+    const acc = A.accountFor({ bank: p.bank, acct: p.acct || "" }) || (p.acct ? A.accountFor({ bank: p.bank, acct: "" }) : null);
+    if (!acc) return "";
+    return acc.via || learntApps().get(acc.id) || "";
+  }
+
   /** The platform name for one budget entry, or "" to keep its category. */
   const platforms = new Set();   // names this file gave out (categories keep their dot)
   const give = (n) => { if (n) platforms.add(n); return n; };
@@ -37,7 +63,9 @@
     const ref = t.info?.ref;
     const a = (ref && list.find((x) => x.ref && String(x.ref) === String(ref))) || list.find((x) => isApp(x.app)) || null;
     if (a && isApp(a.app)) return give(nice(a.app));
-    return give((m[1] || "").trim());
+    const bank = (m[1] || "").trim();
+    const via = viaFor({ bank, acct: (list.find((x) => x.bank) || {}).acct || "" });
+    return give(via || bank);
   };
 
   /** Inside a group: small logo + platform name in place of "One-time" (typed entries keep "One-time"). */
@@ -47,6 +75,56 @@
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     return `<span class="ent-plat">${window.plnrBanks?.logo?.(name, "xs") || ""}${esc(name)}</span>`;
   };
+
+  function openPayApps() {
+    const A = window.plnrAccounts; if (!A) return;
+    const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const logo = (n, sz) => window.plnrBanks?.logo?.(n, sz) || "";
+    document.getElementById("paOverlay")?.remove();
+    const o = document.createElement("div");
+    o.id = "paOverlay"; o.className = "nm-overlay";
+    o.innerHTML = `<div class="nm-card al-card acc-sheet pa-sheet" role="dialog" aria-modal="true" aria-labelledby="paTitle"></div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
+    const box = o.querySelector(".pa-sheet");
+    const draw = () => {
+      const list = A.load(), L = learntApps();
+      box.innerHTML = `<div class="al-head"><h2 id="paTitle" class="nm-title">Payment apps</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+        <p class="acc-help">Bank messages don't say which app you paid with. Pick the app you use for each bank, and its payments will show that app. "Seen" means plnr already saw that bank's payments come through it.</p>
+        <div class="acc-picks pa-list">${list.map((acc) => {
+          const cur = acc.via || "", seen = L.get(acc.id) || "";
+          return `<div class="pa-row"><div class="pa-bank">${logo(acc.bank)}<span>${esc(acc.bank)}${acc.acct ? ` <small>••${esc(String(acc.acct).slice(-4))}</small>` : ""}<small class="pa-now">${cur ? "Shows " + esc(cur) : seen ? "Shows " + esc(seen) + " (seen)" : "Shows the bank"}</small></span></div>
+            <div class="pa-apps">${APPS.map((ap) => `<button type="button" class="pa-app ${cur === ap ? "on" : ""} ${!cur && seen === ap ? "seen" : ""}" data-acc="${esc(acc.id)}" data-app="${esc(ap)}">${logo(ap, "xs")}${esc(ap)}</button>`).join("")}</div></div>`;
+        }).join("") || `<p class="acc-help">Add your banks first.</p>`}</div>
+        <div class="acc-actions"><button class="nm-save" type="button" data-done>Done</button></div>`;
+    };
+    o.addEventListener("click", (e) => {
+      if (e.target === o || e.target.closest(".al-x,[data-done]")) { close(); window.plnrRedraw?.(); return; }
+      const b = e.target.closest("[data-app]"); if (!b) return;
+      const list = A.load(), acc = list.find((x) => x.id === b.dataset.acc); if (!acc) return;
+      acc.via = acc.via === b.dataset.app ? "" : b.dataset.app;   // tap again to clear
+      if (!acc.via) delete acc.via;
+      localStorage.setItem("plnr-accounts-v1", JSON.stringify(list));
+      draw();
+    });
+    draw();
+  }
+  window.plnrPayApps = { open: openPayApps, viaFor };
+
+  /* Settings → "Payment apps" */
+  function addRow() {
+    if (document.getElementById("settingsPayApps")) return true;
+    const anchor = document.getElementById("settingsClear");
+    if (!anchor) return false;
+    const row = document.createElement("div");
+    row.className = "settings-item"; row.id = "settingsPayApps"; row.tabIndex = 0; row.setAttribute("role", "button");
+    row.innerHTML = `<span class="si-label">Payment apps</span><span class="si-arrow"><span class="si-sub">App for each bank</span> ›</span>`;
+    anchor.parentNode.insertBefore(row, anchor);
+    row.addEventListener("click", openPayApps);
+    return true;
+  }
+  if (!addRow()) { const mo = new MutationObserver(() => { if (addRow()) mo.disconnect(); }); mo.observe(document.body, { childList: true, subtree: true }); }
 
   window.plnrGroupIcon = (name) => {
     if (!platforms.has(name)) return "";
