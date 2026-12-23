@@ -19,3 +19,5 @@
 .calc-opts button { padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .calc-opts button.ghost { border-color: var(--border); background: transparent; color: var(--text-2); }
 .calc-note { margin-top: 10px; font-size: 11px; }
+.calc-raw { margin-top: 10px; font-size: 11px; color: var(--text-3); }
+.calc-raw pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font-family: Geist Mono, monospace; }

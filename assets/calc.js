@@ -43,11 +43,14 @@
     // a sum: numbers joined by operators ("250-1,300+2,000", "1 , 000 × 3", "(12+3)÷5")
     const isExpr = (l) => {
       if (isKeyRow(l)) return false;
-      const s = tidy(l).replace(/^[^\d(\-]+/, "").replace(/\s+/g, "").replace(/=$/, "");
+      const s = tidy(l).replace(/^[^\d(\-]+/, "").replace(/\s+/g, "").replace(/[|Il]$/, "").replace(/=$/, "");
       return /\d[\d,.]*%?[+\-*/]\(?-?[\d,.(]/.test(s) && /^[\d,.()%+\-*/]+$/.test(s);
     };
     // a shown number: ≥2 digits, not a keypad key, not a time (11:48) or battery/percent
-    const asNumber = (l) => {
+    const asNumber = (raw) => {
+      // reader slips in big thin fonts: "19, 172", "19,l72", "I9,172", "19 ,172", "O" for 0
+      let l = raw.replace(/\s*([,.])\s*/g, "$1").trim();
+      if (/^[=≈\-−–]?\s*[\dlI|!Oo,.\s]+$/.test(l) && (l.match(/\d/g) || []).length >= 2) l = l.replace(/[lI|!]/g, "1").replace(/[Oo]/g, "0");
       const m = /^(?:=|≈)?\s*(-|−|–)?\s*(\d{1,3}(?:[,\s]\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)$/.exec(l);
       if (!m || isKeyRow(l) || /^0+$/.test(m[2].replace(/\D/g, ""))) return null;
       if (m[2].replace(/\D/g, "").length < 2) return null;
@@ -61,12 +64,16 @@
       // the latest sum (history sits above it); join a sum wrapped over the next line(s)
       let e = exprIdx[exprIdx.length - 1], start = e;
       while (start > 0 && /[+\-*/]$/.test(tidy(lines[start - 1]).replace(/\s+/g, "")) && !isKeyRow(lines[start - 1])) start--;
-      const expr = lines.slice(start, e + 1).join("");
+      const expr = lines.slice(start, e + 1).join("").replace(/[|]\s*$/, "");
       // the result: first shown number after the sum…
       for (const l of lines.slice(e + 1)) { const v = asNumber(l); if (v != null) return { total: v, expr }; }
       // …or an "=" line just above it (some apps put the answer on top)
       const above = start > 0 ? lines[start - 1] : "";
       if (/^(=|≈)/.test(above)) { const v = asNumber(above); if (v != null) return { total: v, expr }; }
+      for (let i = start - 1; i >= 0 && i >= start - 3; i--) {
+        const v = asNumber(lines[i]);
+        if (v != null && (Math.abs(v) >= 100 || /[,.]/.test(lines[i]))) return { total: v, expr };
+      }
       // nothing shown: work it out (may be cut off at the start, so it gets confirmed)
       const sx = tidy(expr).replace(/\s+/g, "").replace(/,/g, "").replace(/=$/, "").replace(/(\d+(?:\.\d+)?)%/g, "($1/100)");
       if (/^[\d(]/.test(sx) && /^[\d.+\-*/()]+$/.test(sx)) {
@@ -87,7 +94,7 @@
     const r = read(text);
     if (!r) return null;
     // total not shown, or only worked out from a sum that may be cut off: let the person type / confirm it
-    if (!r.total || r.guessed) { ask(r.expr, r.guessed && r.total > 0 ? r.total : null); return { result: "calculator", total: null }; }
+    if (!r.total || r.guessed) { ask(r.expr, r.guessed && r.total > 0 ? r.total : null, text); return { result: "calculator", total: null }; }
     open(r.total, r.expr);
     return { result: "calculator", total: r.total };
   }
@@ -150,7 +157,7 @@
   }
 
   /** The total couldn't be read (or was wrong): type it. */
-  function ask(expr, was) {
+  function ask(expr, was, rawText) {
     document.getElementById("calcOverlay")?.remove();
     const o = document.createElement("div");
     o.id = "calcOverlay"; o.className = "nm-overlay";
@@ -160,6 +167,7 @@
       ${expr ? `<span class="calc-expr">${esc(expr)}</span>` : ""}
       <form class="calc-ask"><label class="acc-in">Total ₹<input name="t" type="number" inputmode="decimal" step="0.01" required value="${was != null ? esc(was) : ""}"></label>
       <div class="acc-actions"><button class="nm-save" type="submit">Check</button></div></form>
+      ${rawText ? `<details class="calc-raw"><summary>What plnr read</summary><pre>${esc(String(rawText).slice(0, 600))}</pre></details>` : ""}
     </div>`;
     document.body.appendChild(o);
     requestAnimationFrame(() => o.classList.add("open"));
