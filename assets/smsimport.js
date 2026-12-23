@@ -99,7 +99,9 @@
     const sameBank = (a, p) => !a.bank || !p.bank || (window.plnrAccounts?.bankKey?.(a.bank) || a.bank) === (window.plnrAccounts?.bankKey?.(p.bank) || p.bank);
     const inHistory = (p) => known.some((a) => sameRef(a.ref, p.ref) || (a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005
       && (Math.abs(a.time - p.time) <= 180000 || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000)
-        || (sameBank(a, p) && a.bal != null && a.bal !== "" && p.bal >= 0 && Math.abs(+a.bal - p.bal) < 0.01 && Math.abs(a.time - p.time) <= 3 * dayMs))));
+        || (sameBank(a, p) && a.bal != null && a.bal !== "" && p.bal >= 0 && Math.abs(+a.bal - p.bal) < 0.01 && Math.abs(a.time - p.time) <= 3 * dayMs)
+        // a payment you added from a calculator check before its (late) SMS came
+        || (a.app === "Manual" && /calculator check/i.test(a.party || "") && a.bank && sameBank(a, p) && Math.abs(a.time - p.time) <= 3 * dayMs))));
     const newHist = list.filter((p) => !inHistory(p));
     // Already listed but without a bank (from a Google Pay notification): the SMS names it now
     let linked = 0;

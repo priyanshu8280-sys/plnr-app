@@ -136,6 +136,26 @@
       });
       if (named.length) { localStorage.setItem("plnr-alerts-v1", JSON.stringify(known)); window.plnrAlerts?.refresh?.(); }
     } catch {}
+    // A late bank SMS for a payment you already added from a calculator check (same bank and amount,
+    // within 3 days): the same payment. Keep one, take the SMS's balance and ref.
+    try {
+      const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
+      let touched = false;
+      list = list.filter((p) => {
+        if (!p.bank && !p.acct) return true;
+        const acc = window.plnrAccounts?.accountFor?.(p);
+        const m = known.find((a) => a.app === "Manual" && /calculator check/i.test(a.party || "") && a.kind === p.kind
+          && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= 3 * 86400000
+          && (acc ? window.plnrAccounts.accountFor(a)?.id === acc.id : a.bank === p.bank));
+        if (!m) return true;
+        if (p.bal != null && p.bal !== "") m.bal = p.bal;
+        if (p.ref) m.ref = p.ref;
+        if (p.party) m.party = p.party;
+        m.app = p.app || "Bank SMS"; touched = true;
+        return false;
+      });
+      if (touched) { localStorage.setItem("plnr-alerts-v1", JSON.stringify(known)); window.plnrAlerts?.refresh?.(); }
+    } catch {}
     if (!list.length) return;
     // Self transfers: your own name on the other side, or both halves of a move between your banks
     // (look in this batch and in recent alerts: the other half may have arrived earlier).

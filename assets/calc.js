@@ -147,16 +147,39 @@
     o.addEventListener("click", (e) => {
       if (e.target === o || e.target.closest(".al-x,[data-close]")) { close(); return; }
       if (e.target.closest("[data-edit]")) { close(); setTimeout(() => ask(expr, total), 330); return; }
+      const sb = e.target.closest("[data-spentbank]");
+      if (sb) {
+        const gapAmt = Math.abs(diff), d = new Date(), p = (n) => String(n).padStart(2, "0");
+        const acc = (window.plnrAccounts?.load?.() || []).find((a) => a.id === sb.dataset.spentbank);
+        const bankName = acc?.bank || "";
+        window.plnrAddTx?.([{ kind: "expense", amount: gapAmt, date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, desc: bankName ? `UPI~${bankName}--- Found by calculator check` : "Found by calculator check", category: "Other" }]);
+        if (acc) {
+          // a bank payment plnr never got a message for: it lowers that bank's balance
+          try {
+            const al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"), t = Date.now();
+            al.unshift({ id: `${t}-calc-${Math.round(gapAmt * 100)}`, kind: "expense", amount: gapAmt, party: "Found by calculator check", bank: acc.bank, acct: acc.acct || "", app: "Manual", ref: "", time: t, read: true });
+            localStorage.setItem("plnr-alerts-v1", JSON.stringify(al));
+            window.plnrAlerts?.refresh?.();
+          } catch {}
+          explained(-gapAmt);   // the gap is now in plnr's count: Remaining stays the calculator total
+        }
+        window.plnrRedraw?.(); window.plnrBanks?.render?.(); refresh();
+        card({ title: `${rupees(gapAmt)} ${bankName ? "from " + bankName : "cash"} added`, body: bankName ? `${bankName}'s balance and your expenses now include it.` : "Added to expenses.", tone: "info" });
+        close(); return;
+      }
       const go = e.target.closest("[data-go]")?.dataset.go; if (!go) return;
       const gap = Math.abs(diff);
       if (go === "lent") { close(); window.plnrDebts?.open?.({ kind: "lent", amount: gap, note: "calculator check", fromCalc: true }); }
       else if (go === "cash") { close(); window.plnrDebts?.open?.({ kind: "cash", amount: gap, who: "On hold", note: "calculator check", fromCalc: true }); }
       else if (go === "bank") { close(); window.plnrAccounts?.open?.(); }
       else if (go === "spent") {
-        const d = new Date(), p = (n) => String(n).padStart(2, "0");
-        window.plnrAddTx?.([{ kind: "expense", amount: gap, date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, desc: "Not in plnr (calculator check)", category: "Other" }]);
-        card({ title: `${rupees(gap)} added to expenses`, body: "From your calculator check.", tone: "info" });
-        close();
+        // which bank did it go out of? Then it comes off that bank too (not only the expenses)
+        const accs = window.plnrAccounts?.load?.() || [];
+        const opts = o.querySelector(".calc-opts");
+        opts.innerHTML = `<p class="acc-help">Which bank was it paid from?</p>
+          <div class="calc-banks">${accs.map((a) => `<button type="button" data-spentbank="${esc(a.id)}">${window.plnrBanks?.logo?.(a.bank, "xs") || ""}<span>${esc(a.bank)}${a.acct ? ` ••${esc(String(a.acct).slice(-4))}` : ""}</span></button>`).join("")}
+          <button type="button" data-spentbank="" class="ghost"><span>Cash (not from a bank)</span></button></div>`;
+        return;
       } else { close(); card({ title: "Calculator total kept", body: `Remaining shows ${rupees(total)}.`, tone: "info" }); }
     });
   }

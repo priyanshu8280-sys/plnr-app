@@ -21,3 +21,7 @@
 .calc-note { margin-top: 10px; font-size: 11px; }
 .calc-raw { margin-top: 10px; font-size: 11px; color: var(--text-3); }
 .calc-raw pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; font-family: Geist Mono, monospace; }
+.calc-banks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.calc-banks button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.calc-banks button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calc-banks button.ghost { grid-column: 1 / -1; color: var(--text-2); }
