@@ -77,8 +77,15 @@
       const twin = merged.find((q) => q.kind === p.kind && Math.abs(q.amount - p.amount) < 0.005 && (
         sameRef(q.ref, p.ref) || ((!q.ref || !p.ref) && bk(q.bank) === bk(p.bank) && Math.abs(q.time - p.time) <= 180000)
         // the bank sent the same message twice: same amount, same bank, same balance after it
-        || (bk(q.bank) === bk(p.bank) && q.bal >= 0 && p.bal >= 0 && Math.abs(q.bal - p.bal) < 0.01 && Math.abs(q.time - p.time) <= 3 * dayMs)));
+        || (bk(q.bank) === bk(p.bank) && q.bal >= 0 && p.bal >= 0 && Math.abs(q.bal - p.bal) < 0.01 && Math.abs(q.time - p.time) <= 3 * dayMs)
+        // the shop's "payment done" SMS and the bank's SMS for it (up to 6 h apart)
+        || (!!q.merchant !== !!p.merchant && Math.abs(q.time - p.time) <= 6 * 3600000)));
       if (!twin) { merged.push(p); continue; }
+      if (!!twin.merchant !== !!p.merchant) {
+        const shop = twin.merchant ? twin : p, bank = twin.merchant ? p : twin;
+        Object.assign(twin, { ...bank, party: shop.party || bank.party, app: bank.app || shop.app, merchant: false });
+        continue;
+      }
       if (!twin.ref && p.ref) twin.ref = p.ref;
       if ((p.party || "").length > (twin.party || "").length) twin.party = p.party;
       if (!(twin.bal >= 0) && p.bal >= 0) twin.bal = p.bal;
@@ -98,7 +105,7 @@
     // (live alerts can come from the app's notification a few minutes before the SMS: same bank, 10 min)
     const sameBank = (a, p) => !a.bank || !p.bank || (window.plnrAccounts?.bankKey?.(a.bank) || a.bank) === (window.plnrAccounts?.bankKey?.(p.bank) || p.bank);
     const inHistory = (p) => known.some((a) => sameRef(a.ref, p.ref) || (a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005
-      && (Math.abs(a.time - p.time) <= 180000 || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000)
+      && (Math.abs(a.time - p.time) <= 180000 || ((a.merchant || p.merchant) && !(a.merchant && p.merchant) && Math.abs(a.time - p.time) <= 6 * 3600000) || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000)
         || (sameBank(a, p) && a.bal != null && a.bal !== "" && p.bal >= 0 && Math.abs(+a.bal - p.bal) < 0.01 && Math.abs(a.time - p.time) <= 3 * dayMs)
         // a payment you added from a calculator check before its (late) SMS came
         || (a.app === "Manual" && /calculator check/i.test(a.party || "") && a.bank && sameBank(a, p) && Math.abs(a.time - p.time) <= 3 * dayMs))));
@@ -107,9 +114,10 @@
     let linked = 0;
     for (const p of list) {
       if (newHist.includes(p) || (!p.bank && !p.acct)) continue;
-      const twin = known.find((a) => !a.bank && a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005 && (sameRef(a.ref, p.ref) || Math.abs(a.time - p.time) <= 600000));
+      if (p.merchant) continue;
+      const twin = known.find((a) => !a.bank && a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005 && (sameRef(a.ref, p.ref) || Math.abs(a.time - p.time) <= (a.merchant ? 6 * 3600000 : 600000)));
       if (!twin) continue;
-      const a = window.plnrAlerts?.fill?.(p, 600000);
+      const a = window.plnrAlerts?.fill?.(p, twin.merchant ? 6 * 3600000 : 600000);
       const acc = a && window.plnrAccounts?.accountFor?.(a);
       if (acc) { window.plnrAccounts.learnApp?.(a.app, acc.id); linked++; }
     }

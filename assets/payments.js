@@ -71,7 +71,7 @@
 
   /** Put an already-listed payment into its bank (from the bank SMS), fix its budget entry, learn the app's bank. */
   function linkBank(u) {
-    const a = window.plnrAlerts?.fill?.(u);
+    const a = window.plnrAlerts?.fill?.(u, u.windowMs || undefined);
     if (!a) return;
     const acc = window.plnrAccounts?.accountFor?.(a);
     const bank = acc?.bank || a.bank;
@@ -113,9 +113,11 @@
       const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
       list = list.filter((p) => {
         if (!p.bank && !p.acct) return true;
+        if (p.merchant) return true;
+        // A shop's "payment done" SMS can come hours before the bank's: match those up to 6 h apart.
         const twin = known.find((a) => !a.bank && !a.self && a.app && a.app !== p.app && a.kind === p.kind
-          && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= 15 * 60000);
-        if (twin) { updates.push(p); return false; }
+          && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= (a.merchant ? 6 * 3600000 : 15 * 60000));
+        if (twin) { if (twin.merchant) p.windowMs = 6 * 3600000; updates.push(p); return false; }
         return true;
       });
     } catch {}
@@ -126,9 +128,9 @@
       const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
       const used = new Set(), named = [];
       list = list.filter((p) => {
-        if (p.bank || p.acct) return true;
+        if ((p.bank || p.acct) && !p.merchant) return true;
         const twin = known.find((a) => !used.has(a.id) && (a.bank || a.acct) && !a.self && a.app !== p.app && a.kind === p.kind
-          && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= 15 * 60000);
+          && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= (p.merchant ? 6 * 3600000 : 15 * 60000));
         if (!twin) return true;
         used.add(twin.id);
         if (p.app && (!twin.app || twin.app === "Bank SMS" || twin.app === "UPI")) { twin.app = p.app; named.push(twin); }

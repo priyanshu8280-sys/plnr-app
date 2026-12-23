@@ -89,6 +89,7 @@
       time: p.time || Date.now(),
       read: !!read,
       ...(p.selfTransfer ? { self: true } : {}),
+      ...(p.merchant ? { merchant: true } : {}),   // from the shop's own "payment done" SMS
       ...(+p.bal > 0 || p.bal === 0 ? { bal: +p.bal } : {}),   // "Avl Bal" from the bank SMS
     }));
     const ids = new Set(all.map((a) => a.id));
