@@ -9,6 +9,11 @@
   /* ── Bank logos: the real logo (Google's free icon service, kept by the service worker after the first
      load) over a badge in the bank's colours, which shows if the logo can't load. ── */
   const BRAND = [
+    // payment apps (for the income / expense lists grouped by platform)
+    [/google pay|\bgpay\b/i, "pay.google.com", "#ffffff", "#1a73e8", "G"], [/phonepe/i, "phonepe.com", "#5f259f", "#fff", "Pe"], [/^paytm$/i, "paytm.com", "#00baf2", "#fff", "PT"],
+    [/\bcred\b/i, "cred.club", "#111", "#fff", "CR"], [/^navi\b/i, "navi.com", "#0e1b3d", "#fff", "N"], [/amazon/i, "amazon.in", "#232f3e", "#ff9900", "a"],
+    [/whatsapp/i, "whatsapp.com", "#25d366", "#fff", "WA"], [/\bbhim\b/i, "bhimupi.org.in", "#00447c", "#f58220", "B"], [/mobikwik/i, "mobikwik.com", "#1e88e5", "#fff", "MK"],
+    [/^atm cash$/i, "", "#334155", "#fff", "ATM"], [/^cash deposit$/i, "", "#166534", "#fff", "₹"],
     [/kotak/i, "kotak.com|kotak.bank.in", "#ed1c24", "#fff", "K"], [/hdfc/i, "hdfcbank.com|hdfc.bank.in", "#004c8f", "#fff", "HD"], [/idfc/i, "idfcfirstbank.com|idfcfirst.bank.in", "#9c1d26", "#fff", "ID"],
     [/canara/i, "canarabank.com|canarabank.bank.in", "#0091d5", "#ffd400", "CB"], [/\bpnb\b|punjab national/i, "pnb.bank.in|pnbindia.in|pnbnet.org.in", "#a20a3a", "#fbbc09", "PNB"], [/axis/i, "axisbank.com|axis.bank.in", "#97144d", "#fff", "AX"],
     [/ujjivan/i, "ujjivansfb.in|ujjivan.bank.in", "#00a5a8", "#fff", "UJ"], [/\byes\b/i, "yesbank.in|yes.bank.in", "#00539b", "#fff", "YES"], [/utkarsh/i, "utkarsh.bank|utkarsh.bank.in|utkarshsmallfinancebank.com", "#f37021", "#fff", "UT"],
@@ -29,6 +34,7 @@
     [/\bpnb\b|punjab national/i, "https://commons.wikimedia.org/wiki/Special:FilePath/Punjab_National_Bank_new_logo.svg?width=128"],
     [/\byes\b/i, "https://commons.wikimedia.org/wiki/Special:FilePath/Yes_Bank_Logo_in_2024.png?width=128"],
     [/utkarsh/i, "https://www.utkarsh.bank.in/uploads/setting/favicon.png"],
+    [/\bbhim\b/i, "https://commons.wikimedia.org/wiki/Special:FilePath/BHIM_logo.svg?width=128"],
     [/ujjivan/i, "https://www.ujjivansfb.bank.in/favicon.ico"],
   ];
   const cut = (t) => { const i = t.indexOf(":"); return [t.slice(0, i), t.slice(i + 1)]; };
@@ -53,11 +59,11 @@
     const b = BRAND.find(([re]) => re.test(name));
     const mark = b ? b[4] : (name.trim()[0] || "?").toUpperCase();
     const style = b ? `--bk:${b[2]};--bk2:${b[3]}` : "";
-    const doms = b ? b[1].split("|") : [];
+    const doms = b && b[1] ? b[1].split("|") : [];
     const direct = DIRECT.filter(([re]) => re.test(name)).map(([, u]) => "u:" + u);
     const tries = [...direct, ...doms.flatMap((d) => ["g:" + d, "d:" + d])];
     const [k0, d0] = cut(tries[0] || "g:");
-    const img = b ? `<img src="${esc(SRC[k0](d0))}" data-at="${esc(tries[0])}" data-next="${esc(tries.slice(1).join("|"))}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="plnrLogoLoad(this)" onerror="plnrLogoLoad(this,1)">` : "";
+    const img = b && tries.length ? `<img src="${esc(SRC[k0](d0))}" data-at="${esc(tries[0])}" data-next="${esc(tries.slice(1).join("|"))}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="plnrLogoLoad(this)" onerror="plnrLogoLoad(this,1)">` : "";
     return `<span class="bk-logo ${size}" style="${style}" aria-hidden="true"><b>${esc(mark)}</b>${img}</span>`;
   }
   const SH = () => window.plnrIcons || { SHIELD_OK: "", SHIELD_RISK: "" };

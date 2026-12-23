@@ -208,3 +208,7 @@ html.no-accounts .tab-item.banks-tab{display:none!important}
   .bank-page:not(.banks-page) .bp-month span{font-size:13px}
   .bank-page:not(.banks-page) .bp-month .icon-btn{width:34px;height:34px}
 }
+/* income / expense lists grouped by platform: the app or bank logo in place of the category dot */
+.expense-cat-title .grp-logo{display:inline-flex;flex:none;margin-right:2px}
+.expense-cat-title .grp-logo .bk-logo{width:32px;height:32px;border-radius:10px}
+.expense-cat-title .grp-logo .bk-logo>b{font-size:9.5px}
