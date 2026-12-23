@@ -92,27 +92,35 @@
     const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
     const box = o.querySelector(".pa-sheet");
     const showMore = new Set();
+    const nowText = (cur, seen) => cur.length ? "Shows " + cur.join(" / ") : seen ? "Shows " + seen + " (seen)" : "Shows the bank";
+    const rowHtml = (acc, L) => {
+      const cur = viaList(acc), seen = L.get(acc.id) || "";
+      return `<div class="pa-row" data-row="${esc(acc.id)}"><div class="pa-bank">${logo(acc.bank)}<span>${esc(acc.bank)}${acc.acct ? ` <small>••${esc(String(acc.acct).slice(-4))}</small>` : ""}<small class="pa-now">${esc(nowText(cur, seen))}</small></span></div>
+        <div class="pa-apps">${[...APPS, ...MORE_APPS.filter((ap) => showMore.has(acc.id) || cur.includes(ap))].map((ap) => `<button type="button" class="pa-app ${cur.includes(ap) ? "on" : ""} ${!cur.length && seen === ap ? "seen" : ""}" data-acc="${esc(acc.id)}" data-app="${esc(ap)}" aria-pressed="${cur.includes(ap)}">${logo(ap, "xs")}${esc(ap)}<span class="pa-tick">✓</span></button>`).join("")}${!showMore.has(acc.id) && MORE_APPS.some((ap) => !cur.includes(ap)) ? `<button type="button" class="pa-more" data-more="${esc(acc.id)}">More apps ›</button>` : ""}</div></div>`;
+    };
     const draw = () => {
       const list = A.load(), L = learntApps();
       box.innerHTML = `<div class="al-head"><h2 id="paTitle" class="nm-title">Payment apps</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
-        <p class="acc-help">Bank messages don't say which app you paid with. Pick the apps you use with each bank (one or more), and its payments will show them. With more than one, a bank message can't tell which app was used, so it shows them together. "Seen" means plnr already saw that bank's payments come through it.</p>
-        <div class="acc-picks pa-list">${list.map((acc) => {
-          const cur = viaList(acc), seen = L.get(acc.id) || "";
-          return `<div class="pa-row"><div class="pa-bank">${logo(acc.bank)}<span>${esc(acc.bank)}${acc.acct ? ` <small>••${esc(String(acc.acct).slice(-4))}</small>` : ""}<small class="pa-now">${cur.length ? "Shows " + esc(cur.join(" / ")) : seen ? "Shows " + esc(seen) + " (seen)" : "Shows the bank"}</small></span></div>
-            <div class="pa-apps">${[...APPS, ...MORE_APPS.filter((ap) => showMore.has(acc.id) || cur.includes(ap))].map((ap) => `<button type="button" class="pa-app ${cur.includes(ap) ? "on" : ""} ${!cur.length && seen === ap ? "seen" : ""}" data-acc="${esc(acc.id)}" data-app="${esc(ap)}" aria-pressed="${cur.includes(ap)}">${logo(ap, "xs")}${esc(ap)}${cur.includes(ap) ? '<span class="pa-tick">✓</span>' : ""}</button>`).join("")}${!showMore.has(acc.id) && MORE_APPS.some((ap) => !cur.includes(ap)) ? `<button type="button" class="pa-more" data-more="${esc(acc.id)}">More apps ›</button>` : ""}</div></div>`;
-        }).join("") || `<p class="acc-help">Add your banks first.</p>`}</div>
+        <p class="acc-help pa-help">Pick the apps you use with each bank.</p>
+        <div class="acc-picks pa-list">${list.map((acc) => rowHtml(acc, L)).join("") || `<p class="acc-help">Add your banks first.</p>`}</div>
         <div class="acc-actions"><button class="nm-save" type="button" data-done>Done</button></div>`;
     };
     o.addEventListener("click", (e) => {
       if (e.target === o || e.target.closest(".al-x,[data-done]")) { close(); window.plnrRedraw?.(); return; }
-      const more = e.target.closest("[data-more]"); if (more) { showMore.add(more.dataset.more); draw(); return; }
+      // "More apps": only that bank's row changes; the list stays where it is
+      const more = e.target.closest("[data-more]");
+      if (more) { showMore.add(more.dataset.more); const r = box.querySelector(`[data-row="${CSS.escape(more.dataset.more)}"]`), acc = A.load().find((x) => x.id === more.dataset.more); if (r && acc) r.outerHTML = rowHtml(acc, learntApps()); return; }
       const b = e.target.closest("[data-app]"); if (!b) return;
       const list = A.load(), acc = list.find((x) => x.id === b.dataset.acc); if (!acc) return;
       const v = viaList(acc), ap = b.dataset.app;   // tap to add, tap again to remove
       const next = v.includes(ap) ? v.filter((x) => x !== ap) : [...v, ap];
       if (next.length) acc.via = next; else delete acc.via;
       localStorage.setItem("plnr-accounts-v1", JSON.stringify(list));
-      draw();
+      // update just this button and the "Shows …" line: no redraw, no jump, no flicker
+      const r = b.closest(".pa-row"), on = next.includes(ap);
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+      r.querySelectorAll(".pa-app.seen").forEach((x) => x.classList.toggle("seen", !next.length && x.dataset.app === learntApps().get(acc.id)));
+      r.querySelector(".pa-now").textContent = nowText(next, learntApps().get(acc.id) || "");
     });
     draw();
   }

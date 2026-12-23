@@ -240,3 +240,7 @@ html.no-accounts .tab-item.banks-tab{display:none!important}
 .al-ico.al-plat .logo-stack>.bk-logo{width:26px;height:26px}
 .pa-tick{margin-left:2px;color:var(--accent);font-weight:700}
 .pa-more{border:1px dashed var(--border);background:transparent;color:var(--text-3);border-radius:999px;padding:4px 10px;font:inherit;font-size:.74rem;cursor:pointer}
+.pa-tick{display:none}
+.pa-app.on .pa-tick{display:inline}
+.pa-help{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px!important}
+.pa-app{transition:background-color .15s ease,border-color .15s ease,color .15s ease}
