@@ -132,6 +132,8 @@
     const A = window.plnrAccounts;
     if (!td || !A || !A.load().length) { document.getElementById("checksBar")?.remove(); return; }
     const { g, u, d, n } = summary();
+    // Only shown when there's something to check; when every payment matches, it gets out of the way.
+    if (!n) { document.getElementById("checksBar")?.remove(); lastCount = 0; return; }
     let bar = document.getElementById("checksBar");
     if (!bar) { bar = document.createElement("button"); bar.type = "button"; bar.id = "checksBar"; bar.addEventListener("click", () => openSheet()); }
     if (bar.parentNode !== td) td.appendChild(bar);

@@ -67,6 +67,18 @@
   const SHIELD_RISK = `<svg class="ic-shield risk" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M12 8v5"/><path d="M12 16.2v.1"/></svg>`;
   window.plnrIcons = { SHIELD_OK, SHIELD_RISK };
 
+  /** The one figure everything uses: your calculator check (kept up to date with your banks) if you did
+      one, else all banks + money lent out + cash on hold, else the budget (income − spending). */
+  function moneyNow(m) {
+    const calc = window.plnrCalc?.remaining?.();
+    if (calc != null) return { total: calc, from: "calc" };
+    const k = window.plnrCalc?.known?.();
+    if (k && (window.plnrAccounts?.load?.() || []).length) return { total: k.total, from: "banks" };
+    return { total: m.income - m.spent, from: "budget" };
+  }
+  window.plnrDaily = { render: () => render(), showSafe: () => showSafe() };
+  window.plnrMoneyNow = () => { const now = new Date(); return moneyNow(month(ymOf(now))); };
+
   /* ── Today card ── */
   function render() {
     const anchor = document.getElementById("accCard") || document.getElementById("incomeCard");
@@ -82,7 +94,8 @@
     }
     const now = new Date(), today = iso(now), m = month(ymOf(now));
     const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
-    const left = m.income - m.spent, perDay = left > 0 ? left / daysLeft : 0;
+    const billsDue = dueSoon(daysLeft - 1, now).filter((d) => d.date.slice(0, 7) === ymOf(now)).reduce((a, d) => a + (+d.f.amount || 0), 0);
+    const left = moneyNow(m).total - billsDue, perDay = left > 0 ? left / daysLeft : 0;
     const spentToday = sum(m.expenses.filter((t) => t.date === today));
     const nToday = m.expenses.filter((t) => t.date === today).length;
     const tasks = tasksToday(today);
@@ -129,10 +142,13 @@
     const A = window.plnrAccounts;
     const now = new Date(), ym = ymOf(now), m = month(ym);
     const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
-    const left = m.income - m.spent, perDay = left > 0 ? left / daysLeft : 0;
     const recorded = sum(m.expenses), fixed = sum(m.fixedOut);
     const bills = dueSoon(daysLeft - 1, now).filter((d) => d.date.slice(0, 7) === ym);
     const billSum = bills.reduce((a, d) => a + (+d.f.amount || 0), 0);
+    const mn = moneyNow(m), budgetLeft = m.income - m.spent;
+    const left = mn.total - billSum, perDay = left > 0 ? left / daysLeft : 0;
+    const k = window.plnrCalc?.known?.() || { banks: 0, lent: 0, cash: 0, total: 0 };
+    const cs = window.plnrCalc?.state?.();
     const list = A?.load() || [];
     const t = list.length ? A.totals() : null;
     let al = []; try { al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); } catch {}
@@ -143,15 +159,14 @@
     const rows = list.map((a) => ({ a, b: A.balanceOf(a) }));
     const noBal = rows.filter((r) => !r.b.known);
     const usable = t ? t.usable : 0;
-    const diff = usable - left;
-    const bankPerDay = t ? Math.max(0, (usable - billSum) / daysLeft) : 0;
+    const diff = mn.total - budgetLeft;   // your real money vs what the budget thinks is left
     const icon = (a) => window.plnrBanks?.logo?.(a.bank) || "";
     const tag = (a) => a.status === "frozen" ? `<span class="sf-tag frozen">Frozen</span>` : a.risk === "risk" ? `<span class="sf-tag risk">${SHIELD_RISK}Unsafe</span>` : `<span class="sf-tag safe">${SHIELD_OK}Safe</span>`;
     const why = [];
     if (t) {
       why.push(diff < 0
-        ? `Your banks hold <b>${rupees(-diff)} less</b> than your budget says is left.`
-        : diff > 0 ? `Your banks hold <b>${rupees(diff)} more</b> than your budget says is left.` : `Your banks match what your budget says is left.`);
+        ? `You have <b>${rupees(-diff)} less</b> than your budget says is left (${rupees(budgetLeft)}).`
+        : diff > 0 ? `You have <b>${rupees(diff)} more</b> than your budget says is left (${rupees(budgetLeft)}).` : `Your money matches what your budget says is left.`);
       if (diff > 0) why.push("Money from before this month (your opening balances) is in the banks but isn't part of this month's budget.");
       if (atm) why.push(`You took out <b>${rupees(atm)}</b> cash at ATMs this month. It left the banks; if it was spent and not recorded, the budget doesn't know.`);
       if (dep) why.push(`<b>${rupees(dep)}</b> was deposited in cash this month. It counts as money in, though it may have been cash you already had.`);
@@ -167,13 +182,19 @@
       <div class="al-head"><h2 id="sfTitle" class="nm-title">Safe to spend today</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
       <div class="acc-picks sf-body">
         <div class="sf-hero"><span class="sf-big">${rupees(perDay)}</span><span class="sf-unit">a day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}</span></div>
-        <div class="sf-sec">How it's worked out <small>from your budget</small></div>
+        <div class="sf-sec">How it's worked out <small>${mn.from === "calc" ? "from your calculator check" : mn.from === "banks" ? "from your banks" : "from your budget"}</small></div>
         <div class="sf-math">
-          <div><span>Money in this month</span><b class="in">${rupees(m.income)}</b></div>
+          ${mn.from === "budget" ? `<div><span>Money in this month</span><b class="in">${rupees(m.income)}</b></div>
           <div><span>Spent (recorded)</span><b>−${rupees(recorded)}</b></div>
-          ${fixed ? `<div><span>Fixed bills &amp; EMIs this month</span><b>−${rupees(fixed)}</b></div>` : ""}
-          <div class="sf-eq"><span>Left this month</span><b>${rupees(left)}</b></div>
-          <div class="sf-note">${rupees(Math.max(left, 0))} ÷ ${daysLeft} day${daysLeft === 1 ? "" : "s"} left = <b>${rupees(perDay)}</b> a day${left <= 0 ? " (nothing left, so ₹0)" : ""}</div>
+          ${fixed ? `<div><span>Fixed bills &amp; EMIs this month</span><b>−${rupees(fixed)}</b></div>` : ""}`
+          : `<div><span>All banks${t ? ` (${list.length})` : ""}</span><b>${rupees(k.banks)}</b></div>
+          ${k.lent ? `<div><span>Lent out</span><b>${rupees(k.lent)}</b></div>` : ""}
+          ${k.cash ? `<div><span>Cash / on hold</span><b>${rupees(k.cash)}</b></div>` : ""}
+          ${mn.from === "calc" && Math.abs(mn.total - k.total) >= 0.01 ? `<div><span>Calculator check difference</span><b>${mn.total - k.total < 0 ? "−" : "+"}${rupees(Math.abs(mn.total - k.total))}</b></div>` : ""}
+          <div class="sf-eq"><span>Your money${mn.from === "calc" ? ` <small>(calculator${cs?.at ? ", " + new Date(cs.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""})</small>` : ""}</span><b>${rupees(mn.total)}</b></div>`}
+          ${billSum ? `<div><span>Bills still due this month</span><b>−${rupees(billSum)}</b></div>` : ""}
+          <div class="sf-eq"><span>Left to spend</span><b>${rupees(left)}</b></div>
+          <div class="sf-note">${rupees(Math.max(left, 0))} ÷ ${daysLeft} day${daysLeft === 1 ? "" : "s"} left = <b>${rupees(perDay)}</b> a day${left <= 0 ? " (nothing left, so ₹0)" : ""}. Same figure as Remaining.</div>
         </div>
         ${t ? `<div class="sf-sec">Where your money is <small>right now, in your banks</small></div>
         <div class="sf-banks">${rows.sort((x, y) => (y.b.amount || 0) - (x.b.amount || 0)).map(({ a, b }) => `<div class="sf-bank">${icon(a)}<span class="sf-bn">${esc(a.bank)}${a.acct ? ` <small>••${esc(String(a.acct).slice(-4))}</small>` : ""}<span class="sf-bt">${a.use === "business" ? "Business" : "Personal"} ${tag(a)}</span></span><b class="${a.status === "frozen" ? "dim" : ""}">${b.known ? rupees(b.amount) : "not set"}</b></div>`).join("")}</div>
@@ -182,10 +203,8 @@
           <div><span>${SHIELD_RISK}Unsafe</span><b>${rupees(t.risk)}</b></div>
           ${t.frozen ? `<div><span>Frozen (not counted)</span><b class="dim">${rupees(t.frozen)}</b></div>` : ""}
           <div class="sf-eq"><span>Usable in your banks</span><b>${rupees(usable)}</b></div>
-          ${billSum ? `<div><span>Bills still due this month</span><b>−${rupees(billSum)}</b></div>` : ""}
-          <div class="sf-note">Going by your banks: <b>${rupees(bankPerDay)}</b> a day${billSum ? " after the bills still due" : ""}.</div>
         </div>
-        <div class="sf-sec">Why the two are different</div>
+        <div class="sf-sec">Why your budget says ${rupees(budgetLeft)}</div>
         <ul class="sf-why">${why.map((w) => `<li>${w}</li>`).join("")}</ul>` : `<p class="acc-help">Add your banks to see where your money is and how it compares.</p>`}
       </div>
       <div class="acc-actions"><button class="nm-save" type="button" id="sfDone">Got it</button></div></div>`;
@@ -296,7 +315,7 @@
   const origSet = Storage.prototype.setItem;
   Storage.prototype.setItem = function (k, v) {
     origSet.call(this, k, v);
-    if (this === localStorage && (k === "plnr-v5" || k === "plnr-tasks-v1") && !pending) pending = setTimeout(() => { pending = 0; render(); }, 60);
+    if (this === localStorage && (k === "plnr-v5" || k === "plnr-tasks-v1" || k === "plnr-alerts-v1" || k === "plnr-accounts-v1" || k === "plnr-debts-v1" || k === "plnr-calc-v1") && !pending) pending = setTimeout(() => { pending = 0; render(); }, 60);
   };
   setInterval(() => { if (document.visibilityState === "visible") render(); }, 60000);   // new day, due dates
 })();

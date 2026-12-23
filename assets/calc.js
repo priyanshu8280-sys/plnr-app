@@ -223,15 +223,25 @@
   }
 
   window.plnrDonut = ({ lbl, val, legend }) => {
-    const r = remaining(); if (r == null || !lbl || !val) return;
-    const s = state();
+    if (!lbl || !val) return;
+    // the same figure as Safe to spend: your calculator check, else banks + lent out + cash on hold
+    const mn = window.plnrMoneyNow?.();
+    if (!mn || mn.from === "budget") return;
+    const r = round(mn.total), s = state();
     lbl.textContent = r >= 0 ? "Remaining" : "Short";
     val.textContent = rupees(r);
-    val.title = `From your calculator check (${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})`;
-    legend?.querySelectorAll(".leg-item").forEach((it) => { if (/^(Remaining|Over)\b/.test(it.textContent.trim())) it.lastChild.textContent = `Remaining ${rupees(r)} · calculator`; });
+    val.title = mn.from === "calc" ? `From your calculator check (${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})` : "All banks + lent out + cash on hold";
+    legend?.querySelectorAll(".leg-item").forEach((it) => { if (/^(Remaining|Over)\b/.test(it.textContent.trim())) it.lastChild.textContent = `Remaining ${rupees(r)}${mn.from === "calc" ? " · calculator" : " · banks"}`; });
   };
-  function refresh() { const lbl = document.getElementById("donutLbl"), val = document.getElementById("donutVal"); if (lbl && val && state()) window.plnrDonut({ lbl, val, legend: document.getElementById("donutLegend") }); }
+  function refresh() {
+    const lbl = document.getElementById("donutLbl"), val = document.getElementById("donutVal");
+    if (lbl && val) window.plnrDonut({ lbl, val, legend: document.getElementById("donutLegend") });
+    window.plnrDaily?.render?.();   // Safe to spend uses the same figure
+  }
   window.addEventListener("storage", (e) => { if (e.key === KEY) refresh(); });
+  // the circle is drawn before this file loads: put the right figure in once everything is ready
+  const settle = () => { refresh(); setTimeout(refresh, 800); setTimeout(refresh, 2500); };
+  if (document.readyState === "complete") settle(); else window.addEventListener("load", settle);
 
   window.plnrCalc = { read, check, open, ask, known, remaining, explained, refresh, state };
 })();
