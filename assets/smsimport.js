@@ -49,18 +49,24 @@
   window.addEventListener("plnr-android", (e) => {
     if (e.detail?.event !== "smsHistory") return;
     const v = e.detail.value;
-    if (v === "denied") return card({ title: "SMS not allowed", body: "plnr. can't read bank messages without it. You can allow SMS in Settings → Apps → plnr. → Permissions.", tone: "warn" });
-    if (v !== "ready") return card({ title: "Couldn't read messages", body: "Try again in a moment.", tone: "warn" });
-    let list = [];
-    try { list = JSON.parse(app.takeSmsHistory() || "[]"); } catch { list = []; }
-    try { localStorage.setItem(LAST, String(Date.now())); } catch {}
-    handle(list);
+    const silent = silentRun; silentRun = false;
+    if (v === "denied") return silent ? null : card({ title: "SMS not allowed", body: "plnr. can't read bank messages without it. You can allow SMS in Settings → Apps → plnr. → Permissions.", tone: "warn" });
+    if (v !== "ready") return silent ? null : card({ title: "Couldn't read messages", body: "Try again in a moment.", tone: "warn" });
+    let res = [];
+    try { res = JSON.parse(app.takeSmsHistory() || "[]"); } catch { res = []; }
+    const list = Array.isArray(res) ? res : (res.payments || []);
+    const unread = Array.isArray(res) ? [] : (res.unread || []);
+    if (unread.length) window.plnrChecks?.addUnread?.(unread);
+    if (silent) { try { localStorage.setItem(CATCH, String(Date.now())); } catch {} }
+    else { try { localStorage.setItem(LAST, String(Date.now())); } catch {} }
+    handle(list, { silent, unreadN: unread.length });
   });
 
   const sameRef = (a, b) => a && b && String(a).toUpperCase() === String(b).toUpperCase();
 
-  function handle(list) {
-    if (!list.length) return card({ title: "No bank payments found", body: "No debit or credit messages from your banks since that date.", tone: "info" });
+  function handle(list, opts = {}) {
+    const silent = !!opts.silent;
+    if (!list.length) { if (!silent) card({ title: "No bank payments found", body: "No debit or credit messages from your banks since that date.", tone: "info" }); window.plnrChecks?.run?.(); return; }
     // Your account's bank wins over the bank named in the message (matched by account digits)
     for (const p of list) { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank; }
     // One payment, two messages (e.g. SBI UPI + Canara for the same account): same reference, or same
@@ -132,8 +138,37 @@
     const key = (b) => window.plnrAccounts?.bankKey?.(b) || String(b || "").toLowerCase();
     const missing = [...new Set(list.filter((p) => p.bank && !window.plnrAccounts?.accountFor?.(p, mine)).map((p) => p.bank))]
       .filter((b, i, a) => a.findIndex((x) => key(x) === key(b)) === i);
-    openReview(rows, { total: list.length, haveN, selfN, histN: newHist.length, missing });
+    if (silent) return quietAdd(rows);
+    openReview(rows, { total: list.length, haveN, selfN, histN: newHist.length, missing, unreadN: opts.unreadN || 0 });
   }
+
+  /* ── Catch-up: on every open, re-read the last few days of bank SMS and add what plnr missed (a message
+     can be lost while the phone had plnr closed). Same checks as the import; likely duplicates are left out. ── */
+  const CATCH = "plnr-catchup-v1";   // this phone: when the last catch-up ran
+  let silentRun = false, lastTry = 0;
+  function quietAdd(rows) {
+    const auto = (() => { try { return JSON.parse(app.paymentsStatus()).on; } catch { return false; } })();
+    const pick = rows.filter((r) => !r.maybe).map((r) => r.p);
+    let n = 0;
+    if (auto && pick.length && window.plnrPayments?.toEntry && typeof window.plnrAddTx === "function") {
+      if (pick.some((p) => p.selfTransfer)) { window.plnrEnsureCategory?.("income", "Self transfer"); window.plnrEnsureCategory?.("expense", "Self transfer"); }
+      n = window.plnrAddTx(pick.map((p) => { const d = new Date(p.time); return window.plnrPayments.toEntry(p, { source: "sms", time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }); }));
+    }
+    if (n) card({ title: `Caught up: ${n} payment${n === 1 ? "" : "s"} plnr had missed`, body: "Found in your bank messages and added.", tone: "info" });
+    window.plnrChecks?.run?.();
+  }
+  function catchUp() {
+    const st = status();
+    if (!st.allowed || st.running || silentRun) { window.plnrChecks?.run?.(); return; }
+    if (Date.now() - lastTry < 10 * 60000) return;          // at most every 10 minutes
+    lastTry = Date.now();
+    const lastRun = +localStorage.getItem(CATCH) || 0;
+    const since = Math.max(Date.now() - 3 * dayMs, lastRun - 2 * 3600000);   // overlap 2 h; never more than 3 days back
+    silentRun = true;
+    app.importSms(String(since));
+  }
+  setTimeout(catchUp, 3500);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(catchUp, 1500); });
 
   /* ── 3. Review list: tick what goes into the budget ── */
   function openReview(rows, info) {
@@ -215,5 +250,5 @@
     mo.observe(document.body, { childList: true, subtree: true });
   }
 
-  window.plnrSmsImport = { open: openStart, handle };
+  window.plnrSmsImport = { open: openStart, handle, catchUp };
 })();
