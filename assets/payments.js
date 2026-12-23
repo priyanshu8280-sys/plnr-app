@@ -120,6 +120,22 @@
       });
     } catch {}
     for (const u of updates) linkBank(u);
+    // The other order: an app notification that names no bank, for a payment the bank SMS already showed
+    // (up to 15 min apart). Same payment: don't add it again (plnr would guess a bank from the app and count it twice).
+    try {
+      const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
+      const used = new Set(), named = [];
+      list = list.filter((p) => {
+        if (p.bank || p.acct) return true;
+        const twin = known.find((a) => !used.has(a.id) && (a.bank || a.acct) && !a.self && a.app !== p.app && a.kind === p.kind
+          && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - (p.time || 0)) <= 15 * 60000);
+        if (!twin) return true;
+        used.add(twin.id);
+        if (p.app && (!twin.app || twin.app === "Bank SMS" || twin.app === "UPI")) { twin.app = p.app; named.push(twin); }
+        return false;
+      });
+      if (named.length) { localStorage.setItem("plnr-alerts-v1", JSON.stringify(known)); window.plnrAlerts?.refresh?.(); }
+    } catch {}
     if (!list.length) return;
     // Self transfers: your own name on the other side, or both halves of a move between your banks
     // (look in this batch and in recent alerts: the other half may have arrived earlier).
