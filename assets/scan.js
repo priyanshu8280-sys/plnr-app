@@ -268,6 +268,9 @@
 
   /** The heart of it: one read screenshot → update, add, ask, or say why not. */
   async function handle(text, blob) {
+    // A calculator screenshot (your own money count): compare it with plnr instead of reading a payment
+    const calc = window.plnrCalc?.check?.(text);
+    if (calc) return calc;
     const p = parse(text);
     if (!p.amount || !p.kind) {
       card({ title: "Couldn't read this screenshot", body: "plnr. couldn't find an amount and whether it was paid or received. Try a clearer screenshot of the payment details.", tone: "warn" });

@@ -373,7 +373,7 @@
     const hero = document.getElementById("hero");
     const acc = A()?.load() || [];
     if (!hero) return;
-    const biz = acc.filter((a) => a.use === "business");
+    const biz = acc;   // every bank, business and personal
     if (!biz.length) { hero.classList.remove("has-biz"); document.getElementById("heroBiz")?.remove(); return; }
     let safe = 0, risk = 0, frozen = 0, unknown = 0;
     for (const a of biz) { const b = A().balanceOf(a); if (!b.known) { unknown++; continue; } if (a.status === "frozen") frozen += b.amount; else if (a.risk === "risk") risk += b.amount; else safe += b.amount; }
@@ -381,10 +381,10 @@
     let el = document.getElementById("heroBiz");
     if (!el) { el = document.createElement("div"); el.id = "heroBiz"; hero.appendChild(el); }
     hero.classList.add("has-biz");
-    el.innerHTML = `<div class="hero-label">Business money · usable</div>
+    el.innerHTML = `<div class="hero-label">Available · all banks</div>
       <div class="hero-amount">${rupees(usable)}</div>
       <div class="hero-meter" aria-hidden="true"><span style="width:${pct}%"></span></div>
-      <div class="hero-meter-cap"><span>${pct}% in safe accounts</span><span>${frozen ? rupees(frozen) + " frozen · not counted" : biz.length + " business bank" + (biz.length === 1 ? "" : "s")}${unknown ? ` · ${unknown} without balance` : ""}</span></div>
+      <div class="hero-meter-cap"><span>${pct}% in safe accounts</span><span>${frozen ? rupees(frozen) + " frozen · not counted" : biz.length + " bank" + (biz.length === 1 ? "" : "s") + " combined"}${unknown ? ` · ${unknown} without balance` : ""}</span></div>
       <div class="hero-chips">
         <div class="hero-chip in hb-safe"><span class="hc-ico">${SH().SHIELD_OK}</span><span><span class="hc-lbl">Safe</span><span class="hc-val">${rupees(safe)}</span></span></div>
         <div class="hero-chip out hb-risk"><span class="hc-ico">${SH().SHIELD_RISK}</span><span><span class="hc-lbl">Unsafe</span><span class="hc-val">${rupees(risk)}</span></span></div>

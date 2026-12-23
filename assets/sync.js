@@ -6,7 +6,7 @@
   const CLIENT_ID = "463096617808-2i6hr6u6mim3iodlt7f24rtuc15k1t73.apps.googleusercontent.com"; // Web client (public id)
   const SCOPE = "openid email profile https://www.googleapis.com/auth/drive.appdata";
   const FILE = "plnr-data.json";
-  const SYNC_KEYS = ["plnr-v5", "plnr-tasks-v1", "plnr-profile-v1", "plnr-alerts-v1", "plnr-accounts-v1", "plnr-debts-v1", "plnr-deleted-v1"];
+  const SYNC_KEYS = ["plnr-v5", "plnr-tasks-v1", "plnr-profile-v1", "plnr-alerts-v1", "plnr-accounts-v1", "plnr-debts-v1", "plnr-calc-v1", "plnr-deleted-v1"];
   const DEL = "plnr-deleted-v1";          // {id: deletedAt} so deletions reach other devices (and aren't merged back)
   const KEEP_DELETED = 120 * 86400000;
   const META = "plnr-sync-v1";            // {email, name, fileId, syncedAt, changedAt}

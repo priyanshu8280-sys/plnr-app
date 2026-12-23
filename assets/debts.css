@@ -18,6 +18,8 @@
 .debt-sum b { display: block; margin-top: 4px; font-size: 20px; font-weight: 600; }
 .debt-sum .lent, .debt-amt.lent { color: #34d399; }
 .debt-sum .owe, .debt-amt.owe { color: #fb923c; }
+.debt-sum .wide { grid-column: 1 / -1; }
+.debt-sum .cash, .debt-amt.cash { color: #60a5fa; }
 
 .debt-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .debt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; }
@@ -36,7 +38,7 @@
 
 .debt-form { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .debt-form-title { font-size: 13px; font-weight: 600; color: var(--text-2); }
-.debt-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.debt-kind button { padding: 8px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.debt-kind { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.debt-kind button { padding: 8px 4px; line-height: 1.2; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
 .debt-kind button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
 .debt-sheet { overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
