@@ -277,7 +277,9 @@
       card({ title: "This payment didn't go through", body: `${rupees(p.amount)} ${p.kind === "income" ? "from" : "to"} ${p.party || "someone"} shows as ${p.status}. Nothing was added.`, tone: "warn" });
       return { result: p.status, p };
     }
-    { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank; }   // ••7219 is your Canara account, whatever the message says
+    { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank;
+      // the screenshot shows the app and your bank ("Google Pay" + "Canara Bank 7219"): remember it for that app's notifications
+      if (a && (p.bank || p.acct) && p.app && p.app !== "Bank SMS") window.plnrAccounts.learnApp?.(p.app, a.id); }   // ••7219 is your Canara account, whatever the message says
     // Self transfer only when both sides are you: the reader found no one else's name (only yours)
     const self = !!(p.party && window.plnrSelf?.isOwn?.(p.party));
     if (self && !window.plnrSelf.counted()) {

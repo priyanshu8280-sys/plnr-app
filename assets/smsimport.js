@@ -119,7 +119,11 @@
       const exact = txs.find((t) => near(t) && (sameRef(t.info?.ref, p.ref) || (/^UPI~/.test(t.desc || "") && t.date === day)));
       if (exact) { used.add(exact.id); haveN++; continue; }
       // Something you typed yourself: same amount within a day either side
-      const maybe = txs.find((t) => near(t) && t.date && Math.abs(new Date(t.date + "T12:00").getTime() - new Date(day + "T12:00").getTime()) <= dayMs);
+      // …but not when both name someone and the names differ (Rahman ₹2,000 is not Sampa ₹2,000)
+      const nameOf = (t) => String(t.info?.party || (/^UPI~.*?---\s*(.+)$/.exec(t.desc || "") || [])[1] || "").trim().toLowerCase();
+      const first = (n) => n.split(/\s+/)[0] || "";
+      const otherName = (t) => { const a = first(nameOf(t)), b = first(String(p.party || "").toLowerCase()); return a && b && !/^unknown/.test(a) && a !== b; };
+      const maybe = txs.find((t) => near(t) && t.date && !otherName(t) && Math.abs(new Date(t.date + "T12:00").getTime() - new Date(day + "T12:00").getTime()) <= dayMs);
       if (maybe) used.add(maybe.id);
       rows.push({ p, maybe });
     }
