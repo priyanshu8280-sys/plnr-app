@@ -146,7 +146,7 @@
     const bc = bankCheck();
     const diff = round(total - k.total);
     const ok = Math.abs(diff) <= Math.max(100, Math.abs(total) * 0.005);
-    setState({ total, at: Date.now(), base: k.total });
+    setState({ total, at: Date.now(), base: k.total, debts: round((k.lent || 0) + (k.cash || 0)), adj: 0 });
     document.getElementById("calcOverlay")?.remove();
     const o = document.createElement("div");
     o.id = "calcOverlay"; o.className = "nm-overlay";
@@ -273,13 +273,33 @@
   /** A gap was explained in Debts (lent / cash): it was already part of your money, not new money. */
   function explained(amount) {
     const s = state(); if (!s) return;
-    s.base = round((+s.base || 0) + (+amount || 0)); setState(s);
+    s.base = round((+s.base || 0) + (+amount || 0));
+    s.adj = round((+s.adj || 0) + (+amount || 0));
+    setState(s);
   }
 
-  /** Remaining = the calculator total, moved by what changed in plnr's count since the check. */
+  /** Money in / out of your (not frozen) banks from payments made after the check. Goes by when each payment
+      happened, so a late SMS or a bank picked later for an earlier payment isn't taken off a second time. */
+  function flowSince(at) {
+    const A = window.plnrAccounts; if (!A) return 0;
+    const list = A.load();
+    let al = []; try { al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); } catch {}
+    let f = 0;
+    for (const x of al) {
+      if (!(x.time > at)) continue;
+      const acc = A.accountFor(x, list);
+      if (!acc || acc.status === "frozen") continue;
+      f += x.kind === "income" ? +x.amount : -x.amount;
+    }
+    return round(f);
+  }
+
+  /** Remaining = the calculator total, moved by the payments after the check and by changes in lent / cash. */
   function remaining() {
     const s = state(); if (!s || !isFinite(+s.total) || !+s.total) return null;
-    return round(+s.total + (known().total - (+s.base || 0)));
+    if (s.debts == null) return round(+s.total + (known().total - (+s.base || 0)));   // a check from before this rule
+    const k = known();
+    return round(+s.total + flowSince(+s.at || 0) + ((k.lent || 0) + (k.cash || 0) - +s.debts) - (+s.adj || 0));
   }
 
   window.plnrDonut = ({ lbl, val, legend }) => {

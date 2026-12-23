@@ -73,7 +73,12 @@
     const calc = window.plnrCalc?.remaining?.();
     if (calc != null) return { total: calc, from: "calc" };
     const k = window.plnrCalc?.known?.();
-    if (k && (window.plnrAccounts?.load?.() || []).length) return { total: k.total, from: "banks" };
+    const accs = window.plnrAccounts?.load?.() || [];
+    if (k && accs.length) return { total: k.total, from: "banks" };
+    if (accs.length) {   // calculator part not loaded (yet): still your banks, never the budget
+      const t = accs.reduce((s, a) => { const b = window.plnrAccounts.balanceOf(a); return s + (b.known && a.status !== "frozen" ? b.amount : 0); }, 0);
+      return { total: Math.round(t * 100) / 100, from: "banks" };
+    }
     return { total: m.income - m.spent, from: "budget" };
   }
   window.plnrDaily = { render: () => render(), showSafe: () => showSafe() };

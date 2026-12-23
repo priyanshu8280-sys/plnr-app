@@ -173,24 +173,67 @@
   const byId = (a, b) => { const m = new Map(); for (const x of [...(a || []), ...(b || [])]) if (x && x.id != null) m.set(x.id, { ...m.get(x.id), ...x }); return [...m.values()]; };
   const uniq = (a, b) => [...new Set([...(a || []), ...(b || [])])];
 
-  /** Both sides changed: keep everything from both (newer side wins on the same entry). */
+  /* What both devices agreed on at the last sync (this device only). With it, each entry can be merged on its
+     own: the side that changed it since then wins, so an older copy on the other device never overwrites a newer
+     edit here just because that device changed something else later. */
+  const BASE = "plnr-sync-base-v1";
+  const loadBase = () => parse(localStorage.getItem(BASE), null);
+  const saveBase = (data) => { try { origSet.call(localStorage, BASE, JSON.stringify(data || {})); } catch {} };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** Pick one version of a thing: the side that changed it since the last sync; both changed → the newer side. */
+  function pick(l, r, b, localNewer, haveBase) {
+    if (same(l, r)) return l;
+    if (haveBase) { if (same(l, b)) return r; if (same(r, b)) return l; }
+    return localNewer ? l : r;
+  }
+  /** Entries with ids, merged one by one. */
+  function mergeList(l, r, b, localNewer, haveBase) {
+    const L = new Map((l || []).filter((x) => x && x.id != null).map((x) => [x.id, x]));
+    const R = new Map((r || []).filter((x) => x && x.id != null).map((x) => [x.id, x]));
+    const B = new Map((b || []).filter((x) => x && x.id != null).map((x) => [x.id, x]));
+    const out = [];
+    for (const id of new Set([...L.keys(), ...R.keys()])) {
+      const x = L.get(id), y = R.get(id);
+      if (x && y) { out.push(pick(x, y, B.get(id), localNewer, haveBase)); continue; }
+      const one = x || y;
+      // on one side only: new there (keep it), or removed on the other side since the last sync (drop it)
+      if (haveBase && B.has(id) && same(one, B.get(id))) continue;
+      out.push(one);
+    }
+    // keep the order of the side that has more (lists are shown in stored order)
+    const order = new Map([...(localNewer ? l : r) || [], ...(localNewer ? r : l) || []].filter((x) => x && x.id != null).map((x, i) => [x.id, i]));
+    return out.sort((p, q) => (order.get(p.id) ?? 0) - (order.get(q.id) ?? 0));
+  }
+
+  /** Both sides changed: keep everything from both; each entry from the side that changed it. */
   function merge(localData, remoteData, localNewer) {
+    const baseData = loadBase(), haveBase = !!baseData;
+    const bd = baseData || {};
     const [older, newer] = localNewer ? [remoteData, localData] : [localData, remoteData];
     const out = { ...older, ...newer };
-    const o5 = parse(older["plnr-v5"], null), n5 = parse(newer["plnr-v5"], null);
-    if (o5 && n5) {
-      const m = { ...o5, ...n5, months: { ...(o5.months || {}) } };
-      for (const [ym, nm] of Object.entries(n5.months || {})) {
-        const om = m.months[ym] || {};
-        m.months[ym] = { ...om, ...nm, incomes: byId(om.incomes, nm.incomes), expenses: byId(om.expenses, nm.expenses) };
+    // whole values (calculator check, profile…): the side that changed it
+    for (const k of SYNC_KEYS) {
+      if (k === DEL || !(k in localData) || !(k in remoteData)) continue;
+      out[k] = pick(localData[k], remoteData[k], bd[k], localNewer, haveBase);
+    }
+    const l5 = parse(localData["plnr-v5"], null), r5 = parse(remoteData["plnr-v5"], null), b5 = parse(bd["plnr-v5"], null) || {};
+    if (l5 && r5) {
+      const [o5, n5] = localNewer ? [r5, l5] : [l5, r5];
+      const m = { ...o5, ...n5, months: {} };
+      for (const ym of new Set([...Object.keys(l5.months || {}), ...Object.keys(r5.months || {})])) {
+        const lm = l5.months?.[ym] || {}, rm = r5.months?.[ym] || {}, bm = b5.months?.[ym] || {};
+        const [om, nm] = localNewer ? [rm, lm] : [lm, rm];
+        m.months[ym] = { ...om, ...nm,
+          incomes: mergeList(lm.incomes, rm.incomes, bm.incomes, localNewer, haveBase),
+          expenses: mergeList(lm.expenses, rm.expenses, bm.expenses, localNewer, haveBase) };
       }
-      for (const k of ["fixedIncomes", "fixedExpenses"]) if (Array.isArray(o5[k]) || Array.isArray(n5[k])) m[k] = byId(o5[k], n5[k]);
+      for (const k of ["fixedIncomes", "fixedExpenses"]) if (Array.isArray(l5[k]) || Array.isArray(r5[k])) m[k] = mergeList(l5[k], r5[k], b5[k], localNewer, haveBase);
       for (const k of ["incomeCats", "expenseCats"]) if (Array.isArray(o5[k]) || Array.isArray(n5[k])) m[k] = uniq(n5[k], o5[k]);
       out["plnr-v5"] = JSON.stringify(m);
     }
     for (const k of ["plnr-tasks-v1", "plnr-alerts-v1", "plnr-accounts-v1", "plnr-debts-v1"]) {
-      const a = parse(older[k], null), b = parse(newer[k], null);
-      if (Array.isArray(a) && Array.isArray(b)) out[k] = JSON.stringify(byId(a, b));
+      const a = parse(localData[k], null), b = parse(remoteData[k], null);
+      if (Array.isArray(a) && Array.isArray(b)) out[k] = JSON.stringify(mergeList(a, b, parse(bd[k], null), localNewer, haveBase));
     }
     // Deletions from either device win over the copy that still has the entry.
     const gone = { ...parse(older[DEL], {}), ...parse(newer[DEL], {}) };
@@ -263,14 +306,17 @@
           const now = Date.now();
           id = await writeRemote(id, { app: "plnr", v: 1, updatedAt: now, data: merged });
           setMeta({ fileId: id, syncedAt: now, changedAt: now });
+          saveBase(merged);
         } else {
           reload = applyData(remote.data || {});
           setMeta({ fileId: id, syncedAt: remote.updatedAt, changedAt: remote.updatedAt });
+          saveBase(remote.data || {});
         }
       } else if (localChanged || !id) {
         const snap = snapshot(); snap.updatedAt = Date.now();
         id = await writeRemote(id, snap);
         setMeta({ fileId: id, syncedAt: snap.updatedAt, changedAt: snap.updatedAt });
+        saveBase(snap.data);
       } else {
         setMeta({ fileId: id });
       }

@@ -1,7 +1,7 @@
 // Export / import all plnr data (budget, planner, tasks, settings) as a JSON file.
 (() => {
   const PREFIX = "plnr-";
-  const SKIP = new Set(["plnr-sw-auto-reload-v1"]);
+  const SKIP = new Set(["plnr-sw-auto-reload-v1", "plnr-sync-base-v1"]);
 
   function toast(msg) {
     const t = document.getElementById("toast");
