@@ -101,11 +101,49 @@
     // total not shown, or only worked out from a sum that may be cut off: let the person type / confirm it
     if (!r.total || r.guessed) { ask(r.expr, r.guessed && r.total > 0 ? r.total : null, text); return { result: "calculator", total: null }; }
     open(r.total, r.expr);
+    // look for bank messages plnr missed first; if any turn up, this check redraws with them
+    window.plnrSmsImport?.catchUp?.(true);
     return { result: "calculator", total: r.total };
   }
 
+  let shown = null;   // {total, expr} of the check on screen
+  const ago = (t) => {
+    if (!t) return "";
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 60) return m <= 1 ? "just now" : `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} h ago`;
+    const d = Math.round(h / 24);
+    return `${d} day${d > 1 ? "s" : ""} ago`;
+  };
+  /** Every bank with its balance, and payments that went into no bank yet. */
+  function bankCheck() {
+    const A = window.plnrAccounts, accs = A?.load?.() || [];
+    let al = [];
+    try { al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); } catch {}
+    const rows = accs.map((a) => ({ a, b: A.balanceOf(a) }))
+      .sort((x, y) => (Number(x.a.status === "frozen") - Number(y.a.status === "frozen")) || (Number(y.b.known) - Number(x.b.known)) || (y.b.amount - x.b.amount));
+    const loose = al.filter((x) => !x.bank && !x.acct && !x.self && Date.now() - x.time < 14 * 86400000 && !A?.accountFor?.(x))
+      .sort((x, y) => y.time - x.time).slice(0, 5);
+    const logo = (b) => window.plnrBanks?.logo?.(b, "xs") || "";
+    const name = (a) => `${esc(a.bank)}${a.acct ? ` ••${esc(String(a.acct).slice(-4))}` : ""}`;
+    const list = rows.map(({ a, b }) => {
+      const note = a.status === "frozen" ? "frozen · not counted" : !b.known ? "no balance yet" : b.fromSms ? `bank SMS ${ago(b.since)}` : `you set it ${ago(b.since)}`;
+      return `<li class="${a.status === "frozen" || !b.known ? "dim" : ""}"><span class="calc-bn">${logo(a.bank)}<span>${name(a)}<small>${note}</small></span></span><b>${b.known ? rupees(b.amount) : "—"}</b></li>`;
+    }).join("");
+    const pick = (x) => `<div class="calc-loose-one"><p><b>${rupees(x.amount)}</b> ${x.kind === "income" ? "from" : "to"} ${esc(x.party || "someone")} · ${esc(new Date(x.time).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))}</p>
+      <div class="calc-banks">${accs.filter((a) => a.status !== "frozen").map((a) => `<button type="button" data-loose="${esc(x.id)}" data-acc="${esc(a.id)}">${logo(a.bank)}<span>${name(a)}</span></button>`).join("")}</div></div>`;
+    return {
+      html: (accs.length ? `<details class="calc-every" open><summary>Every bank (${accs.length})</summary><ul class="calc-banklist">${list}</ul></details>` : "")
+        + (loose.length ? `<div class="calc-loose"><p class="calc-loose-h">${loose.length === 1 ? "This payment isn't in any bank yet" : `${loose.length} payments aren't in any bank yet`}, so bank balances may be off. Which bank?</p>${loose.map(pick).join("")}</div>` : ""),
+      loose: loose.length,
+    };
+  }
+
   function open(total, expr) {
+    shown = { total, expr };
     const k = known();
+    const bc = bankCheck();
     const diff = round(total - k.total);
     const ok = Math.abs(diff) <= Math.max(100, Math.abs(total) * 0.005);
     setState({ total, at: Date.now(), base: k.total });
@@ -122,6 +160,7 @@
         ${k.cash ? line("Cash / on hold", k.cash) : ""}
         ${line("plnr knows", k.total, "sum")}
       </ul>
+      ${bc.html}
       ${k.frozen ? `<p class="acc-help">${rupees(k.frozen)} in frozen banks isn't counted.</p>` : ""}
       ${k.unknown ? `<p class="acc-help">${k.unknown} bank${k.unknown > 1 ? "s have" : " has"} no balance yet.</p>` : ""}
       ${ok ? `<div class="calc-verdict ok">✓ Matches${diff ? ` · ${rupees(Math.abs(diff))} apart` : " exactly"}</div>
@@ -147,6 +186,14 @@
     o.addEventListener("click", (e) => {
       if (e.target === o || e.target.closest(".al-x,[data-close]")) { close(); return; }
       if (e.target.closest("[data-edit]")) { close(); setTimeout(() => ask(expr, total), 330); return; }
+      const lb = e.target.closest("[data-loose]");
+      if (lb) {
+        // a payment that named no bank: put it in the bank you picked, then check again with it counted
+        window.plnrAlerts?.assignBank?.(lb.dataset.loose, lb.dataset.acc);
+        window.plnrBanks?.render?.();
+        redo();
+        return;
+      }
       const sb = e.target.closest("[data-spentbank]");
       if (sb) {
         const gapAmt = Math.abs(diff), d = new Date(), p = (n) => String(n).padStart(2, "0");
@@ -183,6 +230,19 @@
       } else { close(); card({ title: "Calculator total kept", body: `Remaining shows ${rupees(total)}.`, tone: "info" }); }
     });
   }
+
+  /** Draw the check on screen again (a bank was picked, or missed bank messages were found). */
+  function redo() {
+    const o = document.getElementById("calcOverlay");
+    if (!o || !shown) return;
+    const st = o.querySelector(".calc-sheet")?.scrollTop || 0;
+    open(shown.total, shown.expr);
+    const n = document.getElementById("calcOverlay");
+    n?.classList.add("open");
+    const sh = n?.querySelector(".calc-sheet"); if (sh) sh.scrollTop = st;
+    refresh();
+  }
+  window.addEventListener("plnr-caughtup", () => redo());
 
   /** The total couldn't be read (or was wrong): type it. */
   function ask(expr, was, rawText) {

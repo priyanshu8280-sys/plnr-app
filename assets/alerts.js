@@ -246,7 +246,7 @@
     for (const a of all) if (want.has(a.id) && !a.self) { a.self = true; n++; }
     if (n) { save(all); if (document.getElementById("alOverlay")) render(); }
   }
-  window.plnrAlerts = { add, fill, open, ring, markSelf, route, relink: () => { const a = load(); save(a); }, refresh: updateBadge };
+  window.plnrAlerts = { add, fill, open, ring, markSelf, route, assignBank, relink: () => { const a = load(); save(a); }, refresh: updateBadge };
   window.plnrOpenAlerts = open;
 
   /* One-time tidy: a screenshot read wrongly as a self transfer (your name on the "To:" side, before that was

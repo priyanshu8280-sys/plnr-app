@@ -25,3 +25,20 @@
 .calc-banks button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .calc-banks button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calc-banks button.ghost { grid-column: 1 / -1; color: var(--text-2); }
+
+/* every bank, in the calculator check */
+.calc-every { margin: 6px 0 4px; border: 1px solid var(--border); border-radius: 12px; padding: 4px 10px; }
+.calc-every summary { cursor: pointer; padding: 8px 0; font-size: 13px; color: var(--text-2); }
+.calc-banklist { list-style: none; margin: 0 0 6px; padding: 0; }
+.calc-banklist li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; border-top: 1px solid var(--border); }
+.calc-banklist li b { flex: none; white-space: nowrap; color: var(--text); font-weight: 600; }
+.calc-banklist li.dim { opacity: .55; }
+.calc-bn { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.calc-bn > span { display: flex; flex-direction: column; min-width: 0; }
+.calc-bn > span, .calc-bn small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calc-bn small { font-size: 11px; color: var(--text-2); }
+.calc-loose { margin: 8px 0; padding: 10px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .08); }
+.calc-loose-h { margin: 0 0 8px; font-size: 13px; color: var(--text); }
+.calc-loose-one + .calc-loose-one { margin-top: 10px; }
+.calc-loose-one p { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
+.calc-loose-one p b { color: var(--text); }

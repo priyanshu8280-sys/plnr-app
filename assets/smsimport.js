@@ -168,12 +168,13 @@
       n = window.plnrAddTx(pick.map((p) => { const d = new Date(p.time); return window.plnrPayments.toEntry(p, { source: "sms", time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }); }));
     }
     if (n) card({ title: `Caught up: ${n} payment${n === 1 ? "" : "s"} plnr had missed`, body: "Found in your bank messages and added.", tone: "info" });
+    if (n) window.dispatchEvent(new Event("plnr-caughtup"));
     window.plnrChecks?.run?.();
   }
-  function catchUp() {
+  function catchUp(now) {
     const st = status();
     if (!st.allowed || st.running || silentRun) { window.plnrChecks?.run?.(); return; }
-    if (Date.now() - lastTry < 10 * 60000) return;          // at most every 10 minutes
+    if (now !== true && Date.now() - lastTry < 10 * 60000) return;   // at most every 10 minutes (a calculator check asks now)
     lastTry = Date.now();
     const lastRun = +localStorage.getItem(CATCH) || 0;
     const since = Math.max(Date.now() - 3 * dayMs, lastRun - 2 * 3600000);   // overlap 2 h; never more than 3 days back
