@@ -35,3 +35,4 @@
 .al-item.self .al-amt{color:var(--text-2)}
 /* self transfer: which bank to which bank */
 .al-route { font-size: .8rem; color: var(--accent); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-route { white-space: normal; overflow: visible; line-height: 1.3; }

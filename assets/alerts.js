@@ -31,6 +31,7 @@
   /** "Kotak Bank ••6995 → HDFC Bank ••0381" for a self transfer ("→ your other account" when the other half is unknown). */
   function route(a) {
     const me = lbl(a.bank, a.acct), other = a.peer ? lbl(a.peer.bank, a.peer.acct) : "";
+    if (!me && !other) return "Between your accounts";
     if (a.kind === "income") return `${other || "Your other account"} → ${me || "this account"}`;
     return `${me || "This account"} → ${other || "your other account"}`;
   }
