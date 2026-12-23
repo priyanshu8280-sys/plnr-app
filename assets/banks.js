@@ -6,6 +6,51 @@
   const rupees = (n) => (n < 0 ? "−" : "") + "₹" + Math.abs(Math.round(Number(n) || 0)).toLocaleString("en-IN");
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const alerts = () => { try { const a = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+  /* ── Bank logos: the real logo (Google's free icon service, kept by the service worker after the first
+     load) over a badge in the bank's colours, which shows if the logo can't load. ── */
+  const BRAND = [
+    [/kotak/i, "kotak.com|kotak.bank.in", "#ed1c24", "#fff", "K"], [/hdfc/i, "hdfcbank.com|hdfc.bank.in", "#004c8f", "#fff", "HD"], [/idfc/i, "idfcfirstbank.com|idfcfirst.bank.in", "#9c1d26", "#fff", "ID"],
+    [/canara/i, "canarabank.com|canarabank.bank.in", "#0091d5", "#ffd400", "CB"], [/\bpnb\b|punjab national/i, "pnb.bank.in|pnbindia.in|pnbnet.org.in", "#a20a3a", "#fbbc09", "PNB"], [/axis/i, "axisbank.com|axis.bank.in", "#97144d", "#fff", "AX"],
+    [/ujjivan/i, "ujjivansfb.in|ujjivan.bank.in", "#00a5a8", "#fff", "UJ"], [/\byes\b/i, "yesbank.in|yes.bank.in", "#00539b", "#fff", "YES"], [/utkarsh/i, "utkarsh.bank|utkarsh.bank.in|utkarshsmallfinancebank.com", "#f37021", "#fff", "UT"],
+    [/\bsbi\b|state bank/i, "sbi.co.in|onlinesbi.sbi|sbi.bank.in", "#2d5fa6", "#fff", "SBI"], [/icici/i, "icicibank.com|icici.bank.in", "#ae282e", "#f58220", "IC"], [/baroda|\bbob\b/i, "bankofbaroda.in|bankofbaroda.bank.in", "#f15a22", "#fff", "BoB"],
+    [/union bank/i, "unionbankofindia.co.in", "#1c4f9c", "#e11b22", "UB"], [/indusind/i, "indusind.com", "#8b1e3f", "#fff", "IN"], [/indian overseas|\biob\b/i, "iob.in", "#1f3f8f", "#fff", "IOB"],
+    [/indian bank/i, "indianbank.in", "#003a70", "#f7a823", "IB"], [/federal/i, "federalbank.co.in", "#1a3a7a", "#f5a623", "FB"], [/\bau\b/i, "au.bank.in", "#5b2a86", "#f7941d", "AU"],
+    [/bank of india/i, "bankofindia.co.in", "#0b4ea2", "#f58220", "BOI"], [/central bank/i, "centralbankofindia.co.in", "#d71920", "#fff", "CBI"], [/paytm/i, "paytmbank.com", "#00baf2", "#fff", "PT"],
+    [/airtel/i, "airtel.in", "#e40000", "#fff", "AT"], [/\brbl\b/i, "rblbank.com", "#21409a", "#fff", "RBL"], [/\bidbi\b/i, "idbibank.in", "#00836c", "#f58220", "IDBI"],
+    [/bandhan/i, "bandhanbank.com", "#e31e24", "#fff", "BB"], [/equitas/i, "equitasbank.com", "#f37021", "#fff", "EQ"], [/\bdbs\b/i, "dbs.com", "#e2001a", "#fff", "DBS"],
+    [/standard chartered/i, "sc.com", "#0473ea", "#38d200", "SC"], [/jupiter/i, "jupiter.money", "#f26b3a", "#fff", "JU"], [/\bfi\b/i, "fi.money", "#00b899", "#fff", "Fi"],
+  ];
+  // Two free icon services. Each answers an unknown site with a stand-in of a fixed size (Google: a 16px globe,
+  // DuckDuckGo: a 48px one), so a picture of exactly that size from that service means "no logo": try the next.
+  const SRC = { g: (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=64`, d: (d) => `https://icons.duckduckgo.com/ip3/${d}.ico` };
+  const STAND_IN = { g: 16, d: 48 };
+  window.plnrLogoLoad = (img, failed) => {
+    const [kind] = (img.dataset.at || "g:").split(":");
+    const w = img.naturalWidth;
+    if (!failed && w && w !== STAND_IN[kind] && !(kind === "g" && w < 16)) {
+      img.parentNode?.classList.add("has-img");
+      if (w < 32) img.classList.add("tiny");
+      return;
+    }
+    const next = (img.dataset.next || "").split("|").filter(Boolean);
+    if (!next.length) { img.remove(); return; }
+    img.dataset.next = next.slice(1).join("|");
+    img.dataset.at = next[0];
+    const [k, d] = next[0].split(":");
+    img.src = SRC[k](d);
+  };
+  function logo(bank, size = "") {
+    const name = String(bank || "");
+    const b = BRAND.find(([re]) => re.test(name));
+    const mark = b ? b[4] : (name.trim()[0] || "?").toUpperCase();
+    const style = b ? `--bk:${b[2]};--bk2:${b[3]}` : "";
+    const doms = b ? b[1].split("|") : [];
+    const tries = doms.flatMap((d) => ["g:" + d, "d:" + d]);
+    const img = b ? `<img src="${SRC.g(doms[0])}" data-at="${tries[0]}" data-next="${tries.slice(1).join("|")}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="plnrLogoLoad(this)" onerror="plnrLogoLoad(this,1)">` : "";
+    return `<span class="bk-logo ${size}" style="${style}" aria-hidden="true"><b>${esc(mark)}</b>${img}</span>`;
+  }
+  const SH = () => window.plnrIcons || { SHIELD_OK: "", SHIELD_RISK: "" };
+  const tagsHtml = (a, status) => [a.use === "business" ? "Business" : "Personal", a.risk === "risk" ? `<span class="tg-risk">${SH().SHIELD_RISK}Unsafe</span>` : `<span class="tg-ok">${SH().SHIELD_OK}Safe</span>`, (status || a.status) === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ");
   const short = (b) => String(b || "").replace(/\s*(bank|first bank|first)\s*$/i, "").replace(/\s+FIRST$/i, "") || b;
 
   /** Your accounts, or (before setup) the banks seen in payments. */
@@ -60,9 +105,9 @@
       const split = t ? [`Personal ${rupees(t.personal)}`, `Business ${rupees(t.business)}`, t.risk ? `<i class="risk">Unsafe ${rupees(t.risk)}</i>` : "", t.frozen ? `<i class="frozen">Frozen ${rupees(t.frozen)}</i>` : ""].filter(Boolean).join(" · ") : "";
       const rows = list.map((b) => {
         const v = bals.get(b.id);
-        const tag = b.status === "frozen" ? `<span class="br-tag frozen">frozen</span>` : b.risk === "risk" ? `<span class="br-tag risk">unsafe</span>` : "";
+        const tag = b.status === "frozen" ? `<span class="br-tag frozen">frozen</span>` : b.risk === "risk" ? `<span class="br-tag risk">${SH().SHIELD_RISK}unsafe</span>` : "";
         return `<button type="button" class="br-row ${b.status === "frozen" ? "frozen" : ""} ${b.risk === "risk" ? "risk" : ""}" data-b="${esc(b.id)}">
-          <span class="br-ico" aria-hidden="true">${esc(short(b.name).slice(0, 1))}</span>
+          ${logo(b.name)}
           <span class="br-name">${esc(short(b.name))}${b.acct ? `<small>••${esc(String(b.acct).slice(-4))}</small>` : ""}</span>
           <span class="br-bal">${v.known ? rupees(v.amount) : "—"}${tag}</span></button>`;
       }).join("");
@@ -181,7 +226,7 @@
 
     p.innerHTML = `<header class="header bp-header">
         <button type="button" class="icon-btn" data-act="back" aria-label="Back">‹</button>
-        <div class="bp-title"><b>${esc(cur.name)}</b><small>${cur.acct ? "••" + esc(String(cur.acct).slice(-4)) + " · " : ""}${esc(tags)}</small></div>
+        <div class="bp-title"><b>${logo(cur.name, "sm")}${esc(cur.name)}</b><small>${cur.acct ? "••" + esc(String(cur.acct).slice(-4)) + " · " : ""}${esc(tags)}</small></div>
         <div class="bp-month"><button type="button" class="icon-btn" data-act="prev" aria-label="Previous month">‹</button><span>${esc(ymLabel(ym))}</span><button type="button" class="icon-btn" data-act="next" aria-label="Next month" ${ym >= ymNow() ? "disabled" : ""}>›</button></div>
       </header>
       <div class="main bp-main">
@@ -322,8 +367,8 @@
       <div class="hero-meter" aria-hidden="true"><span style="width:${pct}%"></span></div>
       <div class="hero-meter-cap"><span>${pct}% in safe accounts</span><span>${frozen ? rupees(frozen) + " frozen · not counted" : biz.length + " business bank" + (biz.length === 1 ? "" : "s")}${unknown ? ` · ${unknown} without balance` : ""}</span></div>
       <div class="hero-chips">
-        <div class="hero-chip in"><span class="hc-ico">✓</span><span><span class="hc-lbl">Safe</span><span class="hc-val">${rupees(safe)}</span></span></div>
-        <div class="hero-chip out hb-risk"><span class="hc-ico">!</span><span><span class="hc-lbl">Unsafe</span><span class="hc-val">${rupees(risk)}</span></span></div>
+        <div class="hero-chip in hb-safe"><span class="hc-ico">${SH().SHIELD_OK}</span><span><span class="hc-lbl">Safe</span><span class="hc-val">${rupees(safe)}</span></span></div>
+        <div class="hero-chip out hb-risk"><span class="hc-ico">${SH().SHIELD_RISK}</span><span><span class="hc-lbl">Unsafe</span><span class="hc-val">${rupees(risk)}</span></span></div>
       </div>`;
   }
 
@@ -359,10 +404,10 @@
     const rows = list.map((b) => {
       const v = balanceOf(b), pays = paymentsOf(b).filter((x) => { const d = new Date(x.time); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() && !x.self; });
       const inn = pays.filter((x) => x.kind === "income").reduce((s2, x) => s2 + (+x.amount || 0), 0), out = pays.filter((x) => x.kind !== "income").reduce((s2, x) => s2 + (+x.amount || 0), 0);
-      const tags = b.a ? [b.a.use === "business" ? "Business" : "Personal", b.a.risk === "risk" ? "Unsafe" : "Safe", b.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ") : "Not set up";
+      const tags = b.a ? tagsHtml(b.a, b.status) : "Not set up";
       return `<div class="bs-row ${b.status === "frozen" ? "frozen" : ""} ${b.risk === "risk" ? "risk" : ""}" data-b="${esc(b.id)}" role="button" tabindex="0">
-        <span class="br-ico" aria-hidden="true">${esc(short(b.name).slice(0, 1))}</span>
-        <span class="bs-mid"><b>${esc(b.name)}${b.acct ? ` <small>••${esc(String(b.acct).slice(-4))}</small>` : ""}</b><small>${esc(tags)}${inn || out ? ` · in ${rupees(inn)} · out ${rupees(out)}` : ""}</small></span>
+        ${logo(b.name)}
+        <span class="bs-mid"><b>${esc(b.name)}${b.acct ? ` <small>••${esc(String(b.acct).slice(-4))}</small>` : ""}</b><small>${tags}${inn || out ? ` · in ${rupees(inn)} · out ${rupees(out)}` : ""}</small></span>
         <span class="bs-bal">${v.known ? rupees(v.amount) : "—"}</span>
         ${b.a ? `<button type="button" class="bs-rm" data-rm="${esc(b.a.id)}" aria-label="Remove ${esc(b.name)}">✕</button>` : ""}</div>`;
     }).join("") || `<div class="bd-empty">No banks yet.</div>`;
@@ -390,7 +435,7 @@
     return true;
   }
 
-  window.plnrBanks = { open: openBank, render: renderRail, openTx, openBanks: openBanksPage };
+  window.plnrBanks = { open: openBank, render: renderRail, openTx, openBanks: openBanksPage, logo };
   function init() {
     let tries = 0;
     const t = setInterval(() => { renderRail(); const tab = addBanksTab(); if ((document.getElementById("bankRail") && tab) || ++tries > 40) clearInterval(t); }, 300);

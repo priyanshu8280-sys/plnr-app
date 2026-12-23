@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "plnr-local-shell";
-const CACHE_VERSION = "c-4b593a6182";
+const CACHE_VERSION = "c-425368cb19";
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   "./",
@@ -83,6 +83,11 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  // Bank logos (Google's icon service): kept after the first load, so they show offline too.
+  if ((url.hostname === "www.google.com" && url.pathname === "/s2/favicons") || url.hostname === "icons.duckduckgo.com") {
+    event.respondWith(caches.open("plnr-logos").then((c) => c.match(request).then((hit) => hit || fetch(request).then((r) => { if (r.ok || r.type === "opaque") c.put(request, r.clone()); return r; }))));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(

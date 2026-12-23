@@ -201,7 +201,7 @@
       const b = balanceOf(a, al, list), f = monthFlow(a, al, list);
       const tags = [a.use === "business" ? "Business" : "Personal", a.risk === "risk" ? "Unsafe" : "Safe", a.status === "frozen" ? "Frozen" : ""].filter(Boolean).join(" · ");
       return `<li class="acc-row ${a.status === "frozen" ? "frozen" : ""} ${a.risk === "risk" ? "risk" : ""}" data-id="${esc(a.id)}" tabindex="0" role="button">
-        <span class="acc-ico" aria-hidden="true">${esc(a.bank.slice(0, 1))}</span>
+        ${window.plnrBanks?.logo?.(a.bank) || `<span class="acc-ico" aria-hidden="true">${esc(a.bank.slice(0, 1))}</span>`}
         <div class="al-main"><div class="al-title">${esc(label(a))}</div><div class="al-meta">${esc(tags)}${f.inn || f.out ? ` · in ${rupees(f.inn)} · out ${rupees(f.out)}` : ""}</div></div>
         <div class="acc-bal">${b.known ? rupees(b.amount) : `<span class="acc-set">Set balance</span>`}</div></li>`;
     }).join("") || `<li class="al-empty">No accounts here.</li>`;

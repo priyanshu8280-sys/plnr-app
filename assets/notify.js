@@ -36,17 +36,31 @@
     return s;
   }
 
+  const TONE_ICON = {
+    good: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></svg>',
+    warn: '<svg viewBox="0 0 24 24"><path d="M12 3.5l9 15.5H3z"/><path d="M12 10v4"/><path d="M12 16.8v.1"/></svg>',
+    bad: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></svg>',
+  };
+  const desk = () => matchMedia("(min-width: 66rem) and (hover: hover) and (pointer: fine)").matches;
+  const LIFE = 5000;
+
   function showCard({ title, body, tone = "info", onTap }) {
     const card = document.createElement("div");
     card.className = `pn-card pn-${tone}`;
     card.setAttribute("role", "status");
+    // "₹2,000 received from …": the amount stands out
+    const t = esc(title).replace(/^(₹[\d,]+(?:\.\d+)?)/, '<span class="pn-amt">$1</span>');
     card.innerHTML = `
       <img class="pn-icon" src="${ICON}" alt="">
+      <span class="pn-tone" aria-hidden="true">${TONE_ICON[tone] || TONE_ICON.info}</span>
       <div class="pn-main">
         <div class="pn-top"><span class="pn-app">plnr.</span><span class="pn-time">now</span></div>
-        <div class="pn-title">${esc(title)}</div>
+        <div class="pn-title">${t}</div>
         <div class="pn-body">${esc(body)}</div>
-      </div>`;
+      </div>
+      <button type="button" class="pn-x" aria-label="Dismiss">✕</button>
+      <i class="pn-bar" aria-hidden="true" style="animation-duration:${LIFE}ms"></i>`;
     const s = stack();
     s.prepend(card);
     while (s.children.length > 3) s.lastElementChild.remove();
@@ -58,13 +72,24 @@
       if (gone) return;
       gone = true;
       clearTimeout(timer);
+      if (dir === "up" && desk()) dir = "right";
       const to = dir === "left" ? "translate(-115%, 0)" : dir === "right" ? "translate(115%, 0)" : "translate(0, -130%)";
       card.style.transition = "transform .32s cubic-bezier(.3, 0, .2, 1), opacity .28s ease";
       card.style.transform = to;
       card.style.opacity = "0";
       setTimeout(() => card.remove(), 360);
     };
-    const timer = setTimeout(() => dismiss("up"), 5000);
+    let timer = setTimeout(() => dismiss("up"), LIFE);
+    // PC: hovering keeps it; leaving gives a few more seconds
+    card.addEventListener("mouseenter", () => { clearTimeout(timer); card.classList.add("paused"); });
+    card.addEventListener("mouseleave", () => {
+      if (gone) return;
+      card.classList.remove("paused");
+      const bar = card.querySelector(".pn-bar"); if (bar) { bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; bar.style.animationDuration = "3000ms"; }
+      timer = setTimeout(() => dismiss("up"), 3000);
+    });
+    card.querySelector(".pn-x").addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+    card.querySelector(".pn-x").addEventListener("click", (e) => { e.stopPropagation(); dismiss(desk() ? "right" : "up"); });
 
     // Swipe left, right or up to dismiss (a quick flick is enough); tap to open.
     let sx = 0, sy = 0, dx = 0, dy = 0, t0 = 0, dragging = false, axis = null;

@@ -63,6 +63,10 @@
     return s;
   }
 
+  const SHIELD_OK = `<svg class="ic-shield ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M8.6 12.2l2.3 2.3 4.6-4.8"/></svg>`;
+  const SHIELD_RISK = `<svg class="ic-shield risk" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M12 8v5"/><path d="M12 16.2v.1"/></svg>`;
+  window.plnrIcons = { SHIELD_OK, SHIELD_RISK };
+
   /* ── Today card ── */
   function render() {
     const anchor = document.getElementById("accCard") || document.getElementById("incomeCard");
@@ -88,14 +92,14 @@
     const showWeek = now.getDay() === 0 || now.getDay() === 1;   // Sunday / Monday
     // Every piece is the same kind of tile: label, value, note. So they line up in a row or a grid.
     const tile = (cls, label, value, note, go) => `<${go ? `button type="button" data-go="${go}"` : "div"} class="td-tile ${cls}"><span class="td-l">${label}</span><span class="td-v">${value}</span><span class="td-s">${note}</span></${go ? "button" : "div"}>`;
-    const tiles = [tile("td-key m-only", "Safe to spend today", rupees(perDay), `${daysLeft} day${daysLeft === 1 ? "" : "s"} left this month`)];
+    const tiles = [tile("td-key m-only", "Safe to spend today", rupees(perDay), `${daysLeft} day${daysLeft === 1 ? "" : "s"} left · why? ›`, "safe")];
     // PC: where your money is (from Bank accounts); frozen money is left out.
     const acc = window.plnrAccounts?.load().length ? window.plnrAccounts.totals() : null;
     if (acc) {
-      tiles.push(tile("pc-only bal", "Personal balance", rupees(acc.personal), "usable"));
-      tiles.push(tile("pc-only bal biz", "Business balance", rupees(acc.business), acc.frozen ? `${rupees(acc.frozen)} frozen, not counted` : "usable"));
-      tiles.push(tile("pc-only bal safe", "Safe money", rupees(acc.safe), "in safe accounts"));
-      tiles.push(tile("pc-only bal risk", "Unsafe money", rupees(acc.risk), "may get blocked"));
+      tiles.push(tile("pc-only bal", "Personal balance", rupees(acc.personal), "usable", "safe"));
+      tiles.push(tile("pc-only bal biz", "Business balance", rupees(acc.business), acc.frozen ? `${rupees(acc.frozen)} frozen, not counted` : "usable", "safe"));
+      tiles.push(tile("pc-only bal safe", `${SHIELD_OK}Safe money`, rupees(acc.safe), "in safe accounts", "safe"));
+      tiles.push(tile("pc-only bal risk", `${SHIELD_RISK}Unsafe money`, rupees(acc.risk), "may get blocked", "safe"));
     }
     tiles.push(tile("", "Spent today", rupees(spentToday), nToday ? `${nToday} payment${nToday > 1 ? "s" : ""}` : "nothing yet"));
     if (tasks.length) tiles.push(tile("tasks", `Tasks today`, String(tasks.length), esc(tasks.slice(0, 2).map((t) => t.text).join(" · ")), "tasks"));
@@ -117,6 +121,78 @@
     if (go === "tasks") document.querySelector('.tab-item[data-view="tasks"]')?.click();
     else if (go === "add") document.getElementById("addExpenseBtn")?.click();
     else if (go === "recap") showRecap();
+    else if (go === "safe") showSafe();
+  }
+
+  /* ── "Safe to spend": how it's worked out, where the money is, why it isn't your bank total ── */
+  function showSafe() {
+    const A = window.plnrAccounts;
+    const now = new Date(), ym = ymOf(now), m = month(ym);
+    const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+    const left = m.income - m.spent, perDay = left > 0 ? left / daysLeft : 0;
+    const recorded = sum(m.expenses), fixed = sum(m.fixedOut);
+    const bills = dueSoon(daysLeft - 1, now).filter((d) => d.date.slice(0, 7) === ym);
+    const billSum = bills.reduce((a, d) => a + (+d.f.amount || 0), 0);
+    const list = A?.load() || [];
+    const t = list.length ? A.totals() : null;
+    let al = []; try { al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); } catch {}
+    const mine = al.filter((a) => ymOf(new Date(a.time)) === ym);
+    const atm = mine.filter((a) => a.kind === "expense" && /^atm cash$/i.test(a.party || "")).reduce((x, a) => x + a.amount, 0);
+    const dep = mine.filter((a) => a.kind === "income" && /^cash deposit$/i.test(a.party || "")).reduce((x, a) => x + a.amount, 0);
+    const selfN = mine.filter((a) => a.self).length;
+    const rows = list.map((a) => ({ a, b: A.balanceOf(a) }));
+    const noBal = rows.filter((r) => !r.b.known);
+    const usable = t ? t.usable : 0;
+    const diff = usable - left;
+    const bankPerDay = t ? Math.max(0, (usable - billSum) / daysLeft) : 0;
+    const icon = (a) => window.plnrBanks?.logo?.(a.bank) || "";
+    const tag = (a) => a.status === "frozen" ? `<span class="sf-tag frozen">Frozen</span>` : a.risk === "risk" ? `<span class="sf-tag risk">${SHIELD_RISK}Unsafe</span>` : `<span class="sf-tag safe">${SHIELD_OK}Safe</span>`;
+    const why = [];
+    if (t) {
+      why.push(diff < 0
+        ? `Your banks hold <b>${rupees(-diff)} less</b> than your budget says is left.`
+        : diff > 0 ? `Your banks hold <b>${rupees(diff)} more</b> than your budget says is left.` : `Your banks match what your budget says is left.`);
+      if (diff > 0) why.push("Money from before this month (your opening balances) is in the banks but isn't part of this month's budget.");
+      if (atm) why.push(`You took out <b>${rupees(atm)}</b> cash at ATMs this month. It left the banks; if it was spent and not recorded, the budget doesn't know.`);
+      if (dep) why.push(`<b>${rupees(dep)}</b> was deposited in cash this month. It counts as money in, though it may have been cash you already had.`);
+      if (t.frozen) why.push(`<b>${rupees(t.frozen)}</b> is in frozen accounts. It's left out of your bank total.`);
+      if (noBal.length) why.push(`${noBal.length} bank${noBal.length > 1 ? "s have" : " has"} no balance set (${noBal.map((r) => esc(r.a.bank)).join(", ")}), so ${noBal.length > 1 ? "they count" : "it counts"} as ₹0.`);
+      if (selfN) why.push(`${selfN} self transfer${selfN > 1 ? "s" : ""} between your banks ${selfN > 1 ? "are" : "is"} left out of both income and spending.`);
+      why.push("Payments made in cash, or from an account plnr doesn't track, change one side but not the other.");
+    }
+    document.getElementById("sfOverlay")?.remove();
+    const o = document.createElement("div");
+    o.id = "sfOverlay"; o.className = "nm-overlay";
+    o.innerHTML = `<div class="nm-card al-card acc-sheet sf-sheet" role="dialog" aria-modal="true" aria-labelledby="sfTitle">
+      <div class="al-head"><h2 id="sfTitle" class="nm-title">Safe to spend today</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+      <div class="acc-picks sf-body">
+        <div class="sf-hero"><span class="sf-big">${rupees(perDay)}</span><span class="sf-unit">a day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}</span></div>
+        <div class="sf-sec">How it's worked out <small>from your budget</small></div>
+        <div class="sf-math">
+          <div><span>Money in this month</span><b class="in">${rupees(m.income)}</b></div>
+          <div><span>Spent (recorded)</span><b>−${rupees(recorded)}</b></div>
+          ${fixed ? `<div><span>Fixed bills &amp; EMIs this month</span><b>−${rupees(fixed)}</b></div>` : ""}
+          <div class="sf-eq"><span>Left this month</span><b>${rupees(left)}</b></div>
+          <div class="sf-note">${rupees(Math.max(left, 0))} ÷ ${daysLeft} day${daysLeft === 1 ? "" : "s"} left = <b>${rupees(perDay)}</b> a day${left <= 0 ? " (nothing left, so ₹0)" : ""}</div>
+        </div>
+        ${t ? `<div class="sf-sec">Where your money is <small>right now, in your banks</small></div>
+        <div class="sf-banks">${rows.sort((x, y) => (y.b.amount || 0) - (x.b.amount || 0)).map(({ a, b }) => `<div class="sf-bank">${icon(a)}<span class="sf-bn">${esc(a.bank)}${a.acct ? ` <small>••${esc(String(a.acct).slice(-4))}</small>` : ""}<span class="sf-bt">${a.use === "business" ? "Business" : "Personal"} ${tag(a)}</span></span><b class="${a.status === "frozen" ? "dim" : ""}">${b.known ? rupees(b.amount) : "not set"}</b></div>`).join("")}</div>
+        <div class="sf-math">
+          <div><span>${SHIELD_OK}Safe</span><b>${rupees(t.safe)}</b></div>
+          <div><span>${SHIELD_RISK}Unsafe</span><b>${rupees(t.risk)}</b></div>
+          ${t.frozen ? `<div><span>Frozen (not counted)</span><b class="dim">${rupees(t.frozen)}</b></div>` : ""}
+          <div class="sf-eq"><span>Usable in your banks</span><b>${rupees(usable)}</b></div>
+          ${billSum ? `<div><span>Bills still due this month</span><b>−${rupees(billSum)}</b></div>` : ""}
+          <div class="sf-note">Going by your banks: <b>${rupees(bankPerDay)}</b> a day${billSum ? " after the bills still due" : ""}.</div>
+        </div>
+        <div class="sf-sec">Why the two are different</div>
+        <ul class="sf-why">${why.map((w) => `<li>${w}</li>`).join("")}</ul>` : `<p class="acc-help">Add your banks to see where your money is and how it compares.</p>`}
+      </div>
+      <div class="acc-actions"><button class="nm-save" type="button" id="sfDone">Got it</button></div></div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
+    o.addEventListener("click", (e) => { if (e.target === o || e.target.closest(".al-x,#sfDone")) close(); });
   }
 
   function showRecap(auto = false) {
