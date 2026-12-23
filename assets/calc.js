@@ -134,9 +134,9 @@
     const pick = (x) => `<div class="calc-loose-one"><p><b>${rupees(x.amount)}</b> ${x.kind === "income" ? "from" : "to"} ${esc(x.party || "someone")} · ${esc(new Date(x.time).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))}</p>
       <div class="calc-banks">${accs.filter((a) => a.status !== "frozen").map((a) => `<button type="button" data-loose="${esc(x.id)}" data-acc="${esc(a.id)}">${logo(a.bank)}<span>${name(a)}</span></button>`).join("")}</div></div>`;
     return {
-      html: (accs.length ? `<details class="calc-every" open><summary>Every bank (${accs.length})</summary><ul class="calc-banklist">${list}</ul></details>` : "")
-        + (loose.length ? `<div class="calc-loose"><p class="calc-loose-h">${loose.length === 1 ? "This payment isn't in any bank yet" : `${loose.length} payments aren't in any bank yet`}, so bank balances may be off. Which bank?</p>${loose.map(pick).join("")}</div>` : ""),
-      loose: loose.length,
+      list: accs.length ? `<ul class="calc-banklist">${list}</ul>` : "",
+      loose: loose.length ? `<div class="calc-loose"><p class="calc-loose-h">${loose.length === 1 ? "This payment isn't in a bank yet" : `${loose.length} payments aren't in a bank yet`}. Which bank was it?</p>${loose.map(pick).join("")}</div>` : "",
+      n: loose.length,
     };
   }
 
@@ -154,13 +154,13 @@
     o.innerHTML = `<div class="nm-card al-card acc-sheet calc-sheet" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
       <div class="al-head"><h2 id="calcTitle" class="nm-title">Calculator check</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
       <div class="calc-top"><small>Your calculator</small><div class="calc-total"><b>${rupees(total)}</b><button type="button" class="calc-edit" data-edit>Not right? Edit</button></div>${expr ? `<span class="calc-expr">${esc(expr)}</span>` : ""}</div>
+      ${bc.loose}
       <ul class="calc-lines">
-        ${line(`All banks${k.n ? ` (${k.n})` : ""}`, k.banks)}
+        <li class="calc-bankrow"><details${ok && !bc.n ? "" : " open"}><summary><span>All banks${k.n ? ` (${k.n})` : ""} <i class="calc-more">see each</i></span><b>${rupees(k.banks)}</b></summary>${bc.list}</details></li>
         ${k.lent ? line("Lent out", k.lent) : ""}
         ${k.cash ? line("Cash / on hold", k.cash) : ""}
         ${line("plnr knows", k.total, "sum")}
       </ul>
-      ${bc.html}
       ${k.frozen ? `<p class="acc-help">${rupees(k.frozen)} in frozen banks isn't counted.</p>` : ""}
       ${k.unknown ? `<p class="acc-help">${k.unknown} bank${k.unknown > 1 ? "s have" : " has"} no balance yet.</p>` : ""}
       ${ok ? `<div class="calc-verdict ok">✓ Matches${diff ? ` · ${rupees(Math.abs(diff))} apart` : " exactly"}</div>

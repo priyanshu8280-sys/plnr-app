@@ -126,6 +126,24 @@
 
   /* ── The line in the Today card ── */
   let lastCount = -1;
+  /* A payment that named no bank (Google Pay, a shop's SMS) and a bank whose own SMS balance is short by exactly
+     that amount around that time: it's that bank's payment. Put it there, no question needed. */
+  function autoPlace(gs) {
+    const A = window.plnrAccounts, al = json("plnr-alerts-v1", []);
+    const loose = al.filter((x) => !x.bank && !x.acct && !x.self && !A.accountFor(x));
+    if (!loose.length || !gs.length) return 0;
+    const near = (x, g) => x.time >= g.from - 10 * 60000 && x.time <= g.to + 10 * 60000;
+    const fits = (x, g) => x.kind === (g.diff < 0 ? "expense" : "income") && Math.abs(x.amount - Math.abs(g.diff)) < 0.01 && near(x, g);
+    let n = 0;
+    for (const g of gs) {
+      const c = loose.filter((x) => fits(x, g));
+      if (c.length !== 1 || gs.some((h) => h !== g && fits(c[0], h))) continue;   // only when it can be nothing else
+      window.plnrAlerts?.assignBank?.(c[0].id, g.acc.id);
+      loose.splice(loose.indexOf(c[0]), 1);
+      n++;
+    }
+    return n;
+  }
   function summary() {
     const g = gaps(), u = unreadList(), d = dupes();
     return { g, u, d, n: g.length + u.length + d.length };
@@ -135,6 +153,7 @@
     const A = window.plnrAccounts;
     if (!td || !A || !A.load().length) { document.getElementById("checksBar")?.remove(); return; }
     const { g, u, d, n } = summary();
+    if (autoPlace(g)) return;   // saving it runs the checks again
     // Only shown when there's something to check; when every payment matches, it gets out of the way.
     if (!n) { document.getElementById("checksBar")?.remove(); lastCount = 0; return; }
     let bar = document.getElementById("checksBar");
@@ -255,7 +274,9 @@
   function run() { clearTimeout(t); t = setTimeout(renderBar, 250); }
   const origSet = Storage.prototype.setItem;
   Storage.prototype.setItem = function (k, v) { origSet.call(this, k, v); if (this === localStorage && (k === "plnr-alerts-v1" || k === "plnr-accounts-v1")) run(); };
-  new MutationObserver(() => { const td = document.getElementById("todayCard"); if (td && !document.getElementById("checksBar")?.isConnected) run(); })
+  // the Today card was redrawn and took the bar with it: put it back (only when there is a bar to show;
+  // with nothing to check, don't re-run every check on every change on screen)
+  new MutationObserver(() => { if (lastCount === 0) return; const td = document.getElementById("todayCard"); if (td && !document.getElementById("checksBar")?.isConnected) run(); })
     .observe(document.body, { childList: true, subtree: true });
   setTimeout(run, 1500);
 

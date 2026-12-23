@@ -56,8 +56,31 @@
   }
 
   /** Balance now: {amount, known, since, fromSms}. */
-  function balanceOf(a, al = alerts(), list = load()) {
-    const mine = al.filter((x) => accountFor(x, list)?.id === a.id).sort((x, y) => x.time - y.time);
+  /* Which payments belong to which account, worked out once and reused (it was redone for every account,
+     on every redraw: slow with hundreds of payments). Keyed by the stored text, or by the arrays passed in. */
+  const groupCache = new WeakMap();
+  let storedGroup = { ar: null, lr: null, by: null };
+  function groupBy(al, list) {
+    const by = new Map(list.map((a) => [a.id, []]));
+    for (const x of al) { const acc = accountFor(x, list); if (acc) by.get(acc.id)?.push(x); }
+    for (const v of by.values()) v.sort((x, y) => x.time - y.time);
+    return by;
+  }
+  function mineOf(a, al, list) {
+    if (!al && !list) {
+      const ar = localStorage.getItem("plnr-alerts-v1") || "[]", lr = localStorage.getItem(KEY) || "[]";
+      if (storedGroup.ar !== ar || storedGroup.lr !== lr) storedGroup = { ar, lr, by: groupBy(alerts(), load()) };
+      const hit = storedGroup.by.get(a.id);
+      if (hit) return hit;
+    }
+    al = al || alerts(); list = list || load();
+    let byList = groupCache.get(al);
+    if (!byList || byList.list !== list) { byList = { list, by: groupBy(al, list) }; groupCache.set(al, byList); }
+    return byList.by.get(a.id) || al.filter((x) => accountFor(x, list)?.id === a.id).sort((x, y) => x.time - y.time);
+  }
+
+  function balanceOf(a, al, list) {
+    const mine = mineOf(a, al, list);
     let start = a.base && a.base.amount != null ? { amount: +a.base.amount, at: +a.base.at || 0 } : null, fromSms = false;
     for (const x of mine) if (x.bal != null && x.bal !== "" && (!start || x.time >= start.at)) { start = { amount: +x.bal, at: x.time }; fromSms = true; }
     if (!start) return { amount: 0, known: false };
@@ -66,12 +89,12 @@
     return { amount: Math.round(amt * 100) / 100, known: true, since: start.at, fromSms };
   }
 
-  function monthFlow(a, al = alerts(), list = load()) {
+  function monthFlow(a, al, list) {
     const now = new Date();
     let inn = 0, out = 0;
-    for (const x of al) {
+    for (const x of mineOf(a, al, list)) {
       const d = new Date(x.time);
-      if (d.getMonth() !== now.getMonth() || d.getFullYear() !== now.getFullYear() || accountFor(x, list)?.id !== a.id) continue;
+      if (d.getMonth() !== now.getMonth() || d.getFullYear() !== now.getFullYear()) continue;
       if (x.kind === "income") inn += +x.amount; else out += +x.amount;
     }
     return { inn, out };
