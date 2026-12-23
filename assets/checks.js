@@ -84,6 +84,10 @@
       const sameBal = a.bal != null && b.bal != null && a.bal !== "" && Math.abs(+a.bal - +b.bal) < 0.01;
       const sameRef = a.ref && b.ref && String(a.ref) === String(b.ref);
       if (!sameBal && !sameRef) continue;
+      if (a.ref && b.ref && String(a.ref) !== String(b.ref)) continue;          // different bank refs = two payments
+      // Same balance only: a real copy has nothing in between. Two deposits that
+      // happen to leave the same balance (with payments in between) are both real.
+      if (!sameRef && s.slice(i + 1, j).some((x) => accId(x) === accId(a))) continue;
       const key = `d|${a.id}|${b.id}`;
       if (!dis.has(key)) out.push({ key, a, b, acc: A.accountFor(b, list) });
     }
