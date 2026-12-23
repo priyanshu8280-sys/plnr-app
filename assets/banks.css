@@ -239,3 +239,4 @@ html.no-accounts .tab-item.banks-tab{display:none!important}
 .al-ico.al-plat .logo-stack{width:100%;height:100%;justify-content:center}
 .al-ico.al-plat .logo-stack>.bk-logo{width:26px;height:26px}
 .pa-tick{margin-left:2px;color:var(--accent);font-weight:700}
+.pa-more{border:1px dashed var(--border);background:transparent;color:var(--text-3);border-radius:999px;padding:4px 10px;font:inherit;font-size:.74rem;cursor:pointer}
