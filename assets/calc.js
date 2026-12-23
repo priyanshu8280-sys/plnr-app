@@ -49,7 +49,7 @@
     // a shown number: ≥2 digits, not a keypad key, not a time (11:48) or battery/percent
     const asNumber = (raw) => {
       // reader slips in big thin fonts: "19, 172", "19,l72", "I9,172", "19 ,172", "O" for 0
-      let l = raw.replace(/\s*([,.])\s*/g, "$1").trim();
+      let l = raw.replace(/(\d)\s*;(?=\s*\d)/g, "$1,").replace(/\s*([,.])\s*/g, "$1").trim();   // "19;172" → "19,172"
       if (/^[=≈\-−–]?\s*[\dlI|!Oo,.\s]+$/.test(l) && (l.match(/\d/g) || []).length >= 2) l = l.replace(/[lI|!]/g, "1").replace(/[Oo]/g, "0");
       const m = /^(?:=|≈)?\s*(-|−|–)?\s*(\d{1,3}(?:[,\s]\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)$/.exec(l);
       if (!m || isKeyRow(l) || /^0+$/.test(m[2].replace(/\D/g, ""))) return null;
@@ -66,7 +66,12 @@
       while (start > 0 && /[+\-*/]$/.test(tidy(lines[start - 1]).replace(/\s+/g, "")) && !isKeyRow(lines[start - 1])) start--;
       const expr = lines.slice(start, e + 1).join("").replace(/[|]\s*$/, "");
       // the result: first shown number after the sum…
-      for (const l of lines.slice(e + 1)) { const v = asNumber(l); if (v != null) return { total: v, expr }; }
+      // phone readers may list the result after the keypad keys: prefer a real-looking number
+      // (with a separator, or 3+ digits) over a 2-digit fragment like "88" read off the keys
+      const after = lines.slice(e + 1).map((l) => ({ l, v: asNumber(l) })).filter((x) => x.v != null);
+      const strong = after.find((x) => /[,.;]/.test(x.l) || String(Math.abs(Math.trunc(x.v))).length >= 3);
+      if (strong) return { total: strong.v, expr };
+      if (after.length) return { total: after[0].v, expr, guessed: true };
       // …or an "=" line just above it (some apps put the answer on top)
       const above = start > 0 ? lines[start - 1] : "";
       if (/^(=|≈)/.test(above)) { const v = asNumber(above); if (v != null) return { total: v, expr }; }
