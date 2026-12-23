@@ -53,7 +53,7 @@
       for (const m of Object.values(v.months || {})) { add(m.incomes); add(m.expenses); }
       add(v.fixedIncomes); add(v.fixedExpenses);
     } catch {}
-    for (const k of ["plnr-tasks-v1", "plnr-alerts-v1", "plnr-accounts-v1"]) { try { const a = JSON.parse(data[k] || "[]"); if (Array.isArray(a)) add(a); } catch {} }
+    for (const k of ["plnr-tasks-v1", "plnr-alerts-v1", "plnr-accounts-v1", "plnr-debts-v1"]) { try { const a = JSON.parse(data[k] || "[]"); if (Array.isArray(a)) add(a); } catch {} }
     return out;
   }
 

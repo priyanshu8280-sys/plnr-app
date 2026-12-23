@@ -388,7 +388,7 @@
       <div class="hero-chips">
         <div class="hero-chip in hb-safe"><span class="hc-ico">${SH().SHIELD_OK}</span><span><span class="hc-lbl">Safe</span><span class="hc-val">${rupees(safe)}</span></span></div>
         <div class="hero-chip out hb-risk"><span class="hc-ico">${SH().SHIELD_RISK}</span><span><span class="hc-lbl">Unsafe</span><span class="hc-val">${rupees(risk)}</span></span></div>
-      </div>`;
+      </div>${window.plnrDebts?.heroHtml?.() || ""}`;
   }
 
   /* ── Phones: a Banks section (bottom bar) — every bank on one smooth, full-width page ── */
