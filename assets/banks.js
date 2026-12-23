@@ -22,21 +22,30 @@
   ];
   // Two free icon services. Each answers an unknown site with a stand-in of a fixed size (Google: a 16px globe,
   // DuckDuckGo: a 48px one), so a picture of exactly that size from that service means "no logo": try the next.
-  const SRC = { g: (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=64`, d: (d) => `https://icons.duckduckgo.com/ip3/${d}.ico` };
-  const STAND_IN = { g: 16, d: 48 };
+  const SRC = { g: (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=64`, d: (d) => `https://icons.duckduckgo.com/ip3/${d}.ico`, u: (x) => x };
+  const STAND_IN = { g: 16, d: 48, u: -1 };
+  // Banks whose sites the icon services don't know: a direct picture (Wikimedia Commons, or the bank's own icon) first.
+  const DIRECT = [
+    [/\bpnb\b|punjab national/i, "https://commons.wikimedia.org/wiki/Special:FilePath/Punjab_National_Bank_new_logo.svg?width=128"],
+    [/\byes\b/i, "https://commons.wikimedia.org/wiki/Special:FilePath/Yes_Bank_Logo_in_2024.png?width=128"],
+    [/utkarsh/i, "https://www.utkarsh.bank.in/uploads/setting/favicon.png"],
+    [/ujjivan/i, "https://www.ujjivansfb.bank.in/favicon.ico"],
+  ];
+  const cut = (t) => { const i = t.indexOf(":"); return [t.slice(0, i), t.slice(i + 1)]; };
   window.plnrLogoLoad = (img, failed) => {
-    const [kind] = (img.dataset.at || "g:").split(":");
+    const [kind] = cut(img.dataset.at || "g:");
     const w = img.naturalWidth;
     if (!failed && w && w !== STAND_IN[kind] && !(kind === "g" && w < 16)) {
       img.parentNode?.classList.add("has-img");
       if (w < 32) img.classList.add("tiny");
+      if (img.naturalHeight && w / img.naturalHeight > 1.6) img.classList.add("wide");
       return;
     }
-    const next = (img.dataset.next || "").split("|").filter(Boolean);
+    const next = (img.dataset.next || "").split("|").filter(Boolean);   // "|" never appears in these links
     if (!next.length) { img.remove(); return; }
     img.dataset.next = next.slice(1).join("|");
     img.dataset.at = next[0];
-    const [k, d] = next[0].split(":");
+    const [k, d] = cut(next[0]);
     img.src = SRC[k](d);
   };
   function logo(bank, size = "") {
@@ -45,8 +54,10 @@
     const mark = b ? b[4] : (name.trim()[0] || "?").toUpperCase();
     const style = b ? `--bk:${b[2]};--bk2:${b[3]}` : "";
     const doms = b ? b[1].split("|") : [];
-    const tries = doms.flatMap((d) => ["g:" + d, "d:" + d]);
-    const img = b ? `<img src="${SRC.g(doms[0])}" data-at="${tries[0]}" data-next="${tries.slice(1).join("|")}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="plnrLogoLoad(this)" onerror="plnrLogoLoad(this,1)">` : "";
+    const direct = DIRECT.filter(([re]) => re.test(name)).map(([, u]) => "u:" + u);
+    const tries = [...direct, ...doms.flatMap((d) => ["g:" + d, "d:" + d])];
+    const [k0, d0] = cut(tries[0] || "g:");
+    const img = b ? `<img src="${esc(SRC[k0](d0))}" data-at="${esc(tries[0])}" data-next="${esc(tries.slice(1).join("|"))}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="plnrLogoLoad(this)" onerror="plnrLogoLoad(this,1)">` : "";
     return `<span class="bk-logo ${size}" style="${style}" aria-hidden="true"><b>${esc(mark)}</b>${img}</span>`;
   }
   const SH = () => window.plnrIcons || { SHIELD_OK: "", SHIELD_RISK: "" };
@@ -226,7 +237,7 @@
 
     p.innerHTML = `<header class="header bp-header">
         <button type="button" class="icon-btn" data-act="back" aria-label="Back">‹</button>
-        <div class="bp-title"><b>${logo(cur.name, "sm")}${esc(cur.name)}</b><small>${cur.acct ? "••" + esc(String(cur.acct).slice(-4)) + " · " : ""}${esc(tags)}</small></div>
+        <div class="bp-title"><b>${logo(cur.name, "sm")}<span class="bp-name">${esc(cur.name)}</span></b><small>${cur.acct ? "••" + esc(String(cur.acct).slice(-4)) + " · " : ""}${esc(tags)}</small></div>
         <div class="bp-month"><button type="button" class="icon-btn" data-act="prev" aria-label="Previous month">‹</button><span>${esc(ymLabel(ym))}</span><button type="button" class="icon-btn" data-act="next" aria-label="Next month" ${ym >= ymNow() ? "disabled" : ""}>›</button></div>
       </header>
       <div class="main bp-main">

@@ -194,3 +194,17 @@ html.no-accounts .tab-item.banks-tab{display:none!important}
   :root body .tab-item svg{width:16px;height:16px}
 }
 @media (max-width:380px){:root body .tab-item{padding:10px 8px!important}:root body .tab-item span{font-size:9.5px}}
+/* Bank page header on phones: back + logo + name on one line, the month switcher on its own row */
+.bp-title b{display:flex!important;align-items:center;justify-content:center;gap:8px;min-width:0}
+.bp-title b .bk-logo.sm{margin-right:0}
+@media (max-width:65.99rem){
+  .bank-page:not(.banks-page) .bp-header{grid-template-columns:auto minmax(0,1fr)!important;grid-template-areas:"back title" "month month";row-gap:10px!important;column-gap:12px!important;padding-bottom:12px}
+  .bank-page:not(.banks-page) .bp-header>.icon-btn{grid-area:back}
+  .bank-page:not(.banks-page) .bp-header .bp-title{grid-area:title;justify-self:stretch;text-align:left;min-width:0}
+  .bank-page:not(.banks-page) .bp-title b{justify-content:flex-start;font-size:22px;white-space:nowrap}
+  .bank-page:not(.banks-page) .bp-title b .bp-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .bank-page:not(.banks-page) .bp-title small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bank-page:not(.banks-page) .bp-header .bp-month{grid-area:month;justify-self:stretch;justify-content:space-between;padding:4px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--text) 4%,transparent)}
+  .bank-page:not(.banks-page) .bp-month span{font-size:13px}
+  .bank-page:not(.banks-page) .bp-month .icon-btn{width:34px;height:34px}
+}

@@ -204,3 +204,4 @@ html { scroll-behavior: smooth; }
 .br-row .bk-logo > b { font-size: 9.5px; }
 .bk-logo > img.tiny { padding: 9px; image-rendering: auto; }
 .bk-logo.sm > img.tiny { padding: 4px; }
+.bk-logo > img.wide { padding: 3px; }
