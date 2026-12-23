@@ -40,12 +40,14 @@
     for (const [id, c] of counts) learnt.set(id, Object.entries(c).sort((x, y) => y[1] - x[1])[0][0]);
     return learnt;
   }
-  /** The app for payments of this bank account ({bank, acct}), or "". */
+  const viaList = (acc) => (Array.isArray(acc?.via) ? acc.via : acc?.via ? [acc.via] : []).filter(Boolean);
+  /** The app(s) for payments of this bank account ({bank, acct}): "Navi", "Google Pay / PhonePe", or "". */
   function viaFor(p) {
     const A = window.plnrAccounts; if (!A || !p) return "";
     const acc = A.accountFor({ bank: p.bank, acct: p.acct || "" }) || (p.acct ? A.accountFor({ bank: p.bank, acct: "" }) : null);
     if (!acc) return "";
-    return acc.via || learntApps().get(acc.id) || "";
+    const v = viaList(acc);
+    return v.length ? v.join(" / ") : (learntApps().get(acc.id) || "");
   }
 
   /** The platform name for one budget entry, or "" to keep its category. */
@@ -73,7 +75,7 @@
     const name = window.plnrGroupName(t);
     if (!name || !platforms.has(name)) return "";
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    return `<span class="ent-plat">${window.plnrBanks?.logo?.(name, "xs") || ""}${esc(name)}</span>`;
+    return `<span class="ent-plat">${stack(name, "xs")}${esc(name)}</span>`;
   };
 
   function openPayApps() {
@@ -91,11 +93,11 @@
     const draw = () => {
       const list = A.load(), L = learntApps();
       box.innerHTML = `<div class="al-head"><h2 id="paTitle" class="nm-title">Payment apps</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
-        <p class="acc-help">Bank messages don't say which app you paid with. Pick the app you use for each bank, and its payments will show that app. "Seen" means plnr already saw that bank's payments come through it.</p>
+        <p class="acc-help">Bank messages don't say which app you paid with. Pick the apps you use with each bank (one or more), and its payments will show them. With more than one, a bank message can't tell which app was used, so it shows them together. "Seen" means plnr already saw that bank's payments come through it.</p>
         <div class="acc-picks pa-list">${list.map((acc) => {
-          const cur = acc.via || "", seen = L.get(acc.id) || "";
-          return `<div class="pa-row"><div class="pa-bank">${logo(acc.bank)}<span>${esc(acc.bank)}${acc.acct ? ` <small>••${esc(String(acc.acct).slice(-4))}</small>` : ""}<small class="pa-now">${cur ? "Shows " + esc(cur) : seen ? "Shows " + esc(seen) + " (seen)" : "Shows the bank"}</small></span></div>
-            <div class="pa-apps">${APPS.map((ap) => `<button type="button" class="pa-app ${cur === ap ? "on" : ""} ${!cur && seen === ap ? "seen" : ""}" data-acc="${esc(acc.id)}" data-app="${esc(ap)}">${logo(ap, "xs")}${esc(ap)}</button>`).join("")}</div></div>`;
+          const cur = viaList(acc), seen = L.get(acc.id) || "";
+          return `<div class="pa-row"><div class="pa-bank">${logo(acc.bank)}<span>${esc(acc.bank)}${acc.acct ? ` <small>••${esc(String(acc.acct).slice(-4))}</small>` : ""}<small class="pa-now">${cur.length ? "Shows " + esc(cur.join(" / ")) : seen ? "Shows " + esc(seen) + " (seen)" : "Shows the bank"}</small></span></div>
+            <div class="pa-apps">${APPS.map((ap) => `<button type="button" class="pa-app ${cur.includes(ap) ? "on" : ""} ${!cur.length && seen === ap ? "seen" : ""}" data-acc="${esc(acc.id)}" data-app="${esc(ap)}" aria-pressed="${cur.includes(ap)}">${logo(ap, "xs")}${esc(ap)}${cur.includes(ap) ? '<span class="pa-tick">✓</span>' : ""}</button>`).join("")}</div></div>`;
         }).join("") || `<p class="acc-help">Add your banks first.</p>`}</div>
         <div class="acc-actions"><button class="nm-save" type="button" data-done>Done</button></div>`;
     };
@@ -103,8 +105,9 @@
       if (e.target === o || e.target.closest(".al-x,[data-done]")) { close(); window.plnrRedraw?.(); return; }
       const b = e.target.closest("[data-app]"); if (!b) return;
       const list = A.load(), acc = list.find((x) => x.id === b.dataset.acc); if (!acc) return;
-      acc.via = acc.via === b.dataset.app ? "" : b.dataset.app;   // tap again to clear
-      if (!acc.via) delete acc.via;
+      const v = viaList(acc), ap = b.dataset.app;   // tap to add, tap again to remove
+      const next = v.includes(ap) ? v.filter((x) => x !== ap) : [...v, ap];
+      if (next.length) acc.via = next; else delete acc.via;
       localStorage.setItem("plnr-accounts-v1", JSON.stringify(list));
       draw();
     });
@@ -126,9 +129,15 @@
   }
   if (!addRow()) { const mo = new MutationObserver(() => { if (addRow()) mo.disconnect(); }); mo.observe(document.body, { childList: true, subtree: true }); }
 
+  const stack = (name, size) => {
+    const parts = String(name).split(" / ");
+    if (parts.length < 2) return window.plnrBanks?.logo?.(name, size) || "";
+    return `<span class="logo-stack ${size || ""}">${parts.slice(0, 3).map((p) => window.plnrBanks?.logo?.(p, size) || "").join("")}</span>`;
+  };
+  window.plnrLogoStack = stack;
   window.plnrGroupIcon = (name) => {
     if (!platforms.has(name)) return "";
-    const l = window.plnrBanks?.logo?.(name);
+    const l = stack(name);
     return l ? `<span class="grp-logo">${l}</span>` : "";
   };
 })();
