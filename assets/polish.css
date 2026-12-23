@@ -52,3 +52,7 @@ html, body { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   .nm-card, .nm-overlay, .sheet { transition: none !important; animation: none !important; }
 }
+
+/* Safe to spend: amounts never break across lines */
+.sf-math b { white-space: nowrap; flex: none; }
+.sf-math > div > span { min-width: 0; }
