@@ -40,6 +40,14 @@
     return give((m[1] || "").trim());
   };
 
+  /** Inside a group: small logo + platform name in place of "One-time" (typed entries keep "One-time"). */
+  window.plnrEntryTag = (t) => {
+    const name = window.plnrGroupName(t);
+    if (!name || !platforms.has(name)) return "";
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    return `<span class="ent-plat">${window.plnrBanks?.logo?.(name, "xs") || ""}${esc(name)}</span>`;
+  };
+
   window.plnrGroupIcon = (name) => {
     if (!platforms.has(name)) return "";
     const l = window.plnrBanks?.logo?.(name);

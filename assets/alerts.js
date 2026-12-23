@@ -136,8 +136,11 @@
       const time = new Date(a.time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
       const bank = a.bank ? `${a.bank}${a.acct ? " ••" + a.acct : ""}` : "";
       const meta = [time, bank ? (inc ? "into " : "from ") + bank : "", a.app && a.app !== "Bank SMS" ? a.app : ""].filter(Boolean).join(" · ");
+      // the app (Google Pay, PhonePe…) or the bank, with a small in / out arrow
+      const platName = a.app && !/^(bank sms|sms|upi)$/i.test(a.app) ? a.app : a.bank;
+      const plat = platName ? window.plnrBanks?.logo?.(platName) : "";
       html += `<li class="al-item ${inc ? "in" : "out"}${a.read ? "" : " new"}">
-        <span class="al-ico" aria-hidden="true">${inc ? "↓" : "↑"}</span>
+        ${plat ? `<span class="al-ico al-plat" aria-hidden="true">${plat}<i class="al-dir">${inc ? "↓" : "↑"}</i></span>` : `<span class="al-ico" aria-hidden="true">${inc ? "↓" : "↑"}</span>`}
         <div class="al-main"><div class="al-title">${inc ? "Received" : "Paid"}${a.party ? (inc ? " from " : " to ") + esc(a.party) : ""}</div><div class="al-meta">${esc(meta)}</div>${!a.bank && hasBanks ? `<div class="al-pickwrap" data-for="${esc(a.id)}"><button type="button" class="al-pick" data-pick="${esc(a.id)}">Which bank? ›</button></div>` : ""}</div>
         <div class="al-amt">${inc ? "+" : "−"}${rupees(a.amount)}</div></li>`;
     }

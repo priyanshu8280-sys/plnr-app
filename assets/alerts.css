@@ -44,3 +44,9 @@
   border-radius: 999px; padding: 3px 10px 3px 4px; font: inherit; font-size: .74rem; cursor: pointer; }
 .al-bankchip .bk-logo.sm { margin-right: 6px; vertical-align: 0; }
 .al-bankchip:active { transform: scale(.97); }
+/* platform logo in place of the arrow, with a small in/out badge */
+.al-ico.al-plat { position: relative; background: none !important; padding: 0; overflow: visible; }
+.al-ico.al-plat .bk-logo { width: 100%; height: 100%; border-radius: inherit; }
+.al-dir { position: absolute; right: -4px; bottom: -4px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 10px; line-height: 1;
+  background: var(--surface); border: 1.5px solid var(--surface); color: var(--text-2); }
+.al-item.in .al-dir { color: #22c55e; background: color-mix(in srgb, #22c55e 22%, var(--surface)); }

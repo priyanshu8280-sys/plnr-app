@@ -212,3 +212,8 @@ html.no-accounts .tab-item.banks-tab{display:none!important}
 .expense-cat-title .grp-logo{display:inline-flex;flex:none;margin-right:2px}
 .expense-cat-title .grp-logo .bk-logo{width:32px;height:32px;border-radius:10px}
 .expense-cat-title .grp-logo .bk-logo>b{font-size:9.5px}
+.ent-plat{display:inline-flex;align-items:center;gap:6px}
+.bk-logo.xs{width:16px;height:16px;border-radius:5px}
+.bk-logo.xs>b{font-size:6.5px}
+.bk-logo.xs>img{padding:1.5px}
+.bk-logo.xs>img.tiny,.bk-logo.xs>img.wide{padding:1px}
