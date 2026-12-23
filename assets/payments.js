@@ -138,6 +138,28 @@
       });
       if (named.length) { localStorage.setItem("plnr-alerts-v1", JSON.stringify(known)); window.plnrAlerts?.refresh?.(); }
     } catch {}
+    // One payment, two SMS from the bank (Utkarsh): one with the UPI ref, one a few minutes later with only the
+    // balance. Same bank, kind and amount within 15 min, one of each kind: keep one with both details.
+    try {
+      const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
+      const hasBal = (x) => x.bal != null && x.bal !== "" && +x.bal >= 0;
+      const bk = (b) => window.plnrAccounts?.bankKey?.(b) || String(b || "").toLowerCase();
+      const pair = (x, y) => x !== y && x.kind === y.kind && Math.abs(x.amount - y.amount) < 0.005 && x.bank && y.bank && bk(x.bank) === bk(y.bank)
+        && Math.abs((x.time || 0) - (y.time || 0)) <= 15 * 60000
+        && ((x.ref && !hasBal(x) && !y.ref && hasBal(y)) || (y.ref && !hasBal(y) && !x.ref && hasBal(x)));
+      let touched = false;
+      const keep = [];
+      for (const p of list) {
+        const t = known.find((a) => pair(a, p)) || keep.find((a) => pair(a, p));
+        if (!t) { keep.push(p); continue; }
+        if (!t.ref && p.ref) t.ref = p.ref;
+        if (!hasBal(t) && hasBal(p)) t.bal = +p.bal;
+        if (!t.party && p.party) t.party = p.party;
+        if (known.includes(t)) touched = true;
+      }
+      list = keep;
+      if (touched) { localStorage.setItem("plnr-alerts-v1", JSON.stringify(known)); window.plnrAlerts?.refresh?.(); }
+    } catch {}
     // A late bank SMS for a payment you already added from a calculator check (same bank and amount,
     // within 3 days): the same payment. Keep one, take the SMS's balance and ref.
     try {

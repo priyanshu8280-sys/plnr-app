@@ -79,7 +79,10 @@
         // the bank sent the same message twice: same amount, same bank, same balance after it
         || (bk(q.bank) === bk(p.bank) && q.bal >= 0 && p.bal >= 0 && Math.abs(q.bal - p.bal) < 0.01 && Math.abs(q.time - p.time) <= 3 * dayMs)
         // the shop's "payment done" SMS and the bank's SMS for it (up to 6 h apart)
-        || (!!q.merchant !== !!p.merchant && Math.abs(q.time - p.time) <= 6 * 3600000)));
+        || (!!q.merchant !== !!p.merchant && Math.abs(q.time - p.time) <= 6 * 3600000)
+        // one bank, two SMS for one payment: one with the UPI ref, one with only the balance (Utkarsh)
+        || (bk(q.bank) === bk(p.bank) && Math.abs(q.time - p.time) <= 15 * 60000
+          && ((q.ref && !(q.bal >= 0) && !p.ref && p.bal >= 0) || (p.ref && !(p.bal >= 0) && !q.ref && q.bal >= 0)))));
       if (!twin) { merged.push(p); continue; }
       if (!!twin.merchant !== !!p.merchant) {
         const shop = twin.merchant ? twin : p, bank = twin.merchant ? p : twin;

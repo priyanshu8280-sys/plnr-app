@@ -83,11 +83,14 @@
       if (a.kind !== b.kind || Math.abs(a.amount - b.amount) > 0.005 || accId(a) !== accId(b)) continue;
       const sameBal = a.bal != null && b.bal != null && a.bal !== "" && Math.abs(+a.bal - +b.bal) < 0.01;
       const sameRef = a.ref && b.ref && String(a.ref) === String(b.ref);
-      if (!sameBal && !sameRef) continue;
+      // one bank, two SMS for one payment: one with the UPI ref, one (up to 15 min later) with only the balance (Utkarsh does this)
+      const hasBal = (x) => x.bal != null && x.bal !== "";
+      const twoForms = Math.abs(b.time - a.time) <= 15 * 60000 && ((a.ref && !hasBal(a) && !b.ref && hasBal(b)) || (b.ref && !hasBal(b) && !a.ref && hasBal(a)));
+      if (!sameBal && !sameRef && !twoForms) continue;
       if (a.ref && b.ref && String(a.ref) !== String(b.ref)) continue;          // different bank refs = two payments
       // Same balance only: a real copy has nothing in between. Two deposits that
       // happen to leave the same balance (with payments in between) are both real.
-      if (!sameRef && s.slice(i + 1, j).some((x) => accId(x) === accId(a))) continue;
+      if (!sameRef && !twoForms && s.slice(i + 1, j).some((x) => accId(x) === accId(a))) continue;
       const key = `d|${a.id}|${b.id}`;
       if (!dis.has(key)) out.push({ key, a, b, acc: A.accountFor(b, list) });
     }
@@ -228,7 +231,13 @@
   /** "Remove the copy": the later alert goes, and one budget entry of that amount on that day (one is kept). */
   function removeCopy(x) {
     if (!x) return;
-    const al = json("plnr-alerts-v1", []).filter((a) => a.id !== x.b.id);
+    // keep the one with the balance (it anchors the bank's balance); give it the other's ref
+    const hasBal = (y) => y.bal != null && y.bal !== "";
+    const gone = hasBal(x.b) && !hasBal(x.a) ? x.a : x.b, kept = gone === x.a ? x.b : x.a;
+    const al = json("plnr-alerts-v1", []).filter((a) => a.id !== gone.id);
+    const k = al.find((a) => a.id === kept.id);
+    if (k && !k.ref && gone.ref) k.ref = gone.ref;
+    if (k && !k.party && gone.party) k.party = gone.party;
     localStorage.setItem("plnr-alerts-v1", JSON.stringify(al));
     const day = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
     const days = new Set([day(x.a.time), day(x.b.time)]);
