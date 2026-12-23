@@ -2,6 +2,9 @@
 .calc-sheet { overflow-y: auto !important; overscroll-behavior: contain; }
 .calc-top { padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .calc-top small { display: block; font-family: Geist Mono, monospace; font-size: 10px; letter-spacing: .04em; color: var(--text-3); }
+.calc-total { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.calc-edit { flex: none; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font: inherit; font-size: 11px; cursor: pointer; }
+.calc-ask { margin-top: 10px; }
 .calc-top b { display: block; margin-top: 2px; font-size: 30px; font-weight: 600; letter-spacing: -.01em; }
 .calc-expr { display: block; margin-top: 4px; font-family: Geist Mono, monospace; font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .calc-lines { list-style: none; margin: 12px 0 4px; padding: 0; }

@@ -24,39 +24,70 @@
     return { banks: round(banks), frozen: round(frozen), n, unknown, lent: D.lent || 0, cash: D.cash || 0, owe: D.owe || 0, total: round(banks + (D.lent || 0) + (D.cash || 0)) };
   }
 
-  /* ── Is this a calculator screenshot? → {total, expr} or null ── */
-  const OP = "+\\-−–×x*÷/";
+  /* ── Is this a calculator screenshot? → {total, expr, guessed?} or null ──
+     Works for any calculator app: sum + result (most), result only after "=", history lines above,
+     long sums wrapped over two lines, Indian grouping (1,98,220), spaces (19 822), "=19,822", keypad
+     read as single keys or as whole rows ("7 8 9 ×"), and the usual reader slips (x/X for ×, — for −). */
+  const OPS = "+\\-−–—×xX*÷/";
+  const KEY_TOKEN = /^(AC|C|CE|CLR|DEL|⌫|<|%|÷|×|x|X|\*|\/|−|–|—|-|\+|=|\.|,|\d|00|000|\(\)|\(|\)|\+\/-|±|M\+|M-|MR|MC|√|π|e|RAD|DEG|INV|sin|cos|tan|ln|log|x²|\^|!)$/i;
   const num = (s) => parseFloat(String(s).replace(/[,\s]/g, ""));
+  const tidy = (l) => l.replace(/[−–—]/g, "-").replace(/[×xX]/g, "*").replace(/÷/g, "/");
   function read(text) {
     const t = String(text || "");
-    if (/\b(upi|paid|received|debited|credited|transaction|txn|a\/c|avl|balance|payment|rupees)\b/i.test(t)) return null;
+    // payment / bank screens are never calculators
+    if (/\b(upi|paid|received|debited|credited|transaction|txn|a\/c|avl|balance|payment|rupees|wallet|bank)\b/i.test(t)) return null;
     const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const tokens = lines.flatMap((l) => l.split(/\s+/));
+    const keyCount = tokens.filter((w) => KEY_TOKEN.test(w)).length;
+    const isKeyRow = (l) => l.split(/\s+/).every((w) => KEY_TOKEN.test(w));
+    // a sum: numbers joined by operators ("250-1,300+2,000", "1 , 000 × 3", "(12+3)÷5")
     const isExpr = (l) => {
-      const s = l.replace(/^[^\d(−-]+/, "").replace(/\s+/g, "");
-      return new RegExp(`\\d[\\d,.]*[${OP}]\\(?[\\d,.]`).test(s) && new RegExp(`^[\\d,.()%${OP}=]+$`).test(s);
+      if (isKeyRow(l)) return false;
+      const s = tidy(l).replace(/^[^\d(\-]+/, "").replace(/\s+/g, "").replace(/=$/, "");
+      return /\d[\d,.]*%?[+\-*/]\(?-?[\d,.(]/.test(s) && /^[\d,.()%+\-*/]+$/.test(s);
     };
-    let e = -1;
-    lines.forEach((l, i) => { if (isExpr(l)) e = i; });
-    if (e < 0) return null;
-    const keys = lines.filter((l) => /^(AC|C|CE|%|÷|×|=|00|\d|\.|\+|−|-|⌫|DEL)$/i.test(l)).length;
-    if (keys < 2 && !/(^|\s)AC(\s|$)/m.test(t)) return null;
-    // the result: first plain number shown after the sum (keypad digits are single characters)
-    for (const l of lines.slice(e + 1)) {
-      const m = /^=?\s*(−|-)?\s*([\d,]+(?:\.\d+)?)$/.exec(l);
-      if (m && m[2].replace(/\D/g, "").length >= 2) return { total: (m[1] ? -1 : 1) * num(m[2]), expr: lines[e] };
+    // a shown number: ≥2 digits, not a keypad key, not a time (11:48) or battery/percent
+    const asNumber = (l) => {
+      const m = /^(?:=|≈)?\s*(-|−|–)?\s*(\d{1,3}(?:[,\s]\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)$/.exec(l);
+      if (!m || isKeyRow(l) || /^0+$/.test(m[2].replace(/\D/g, ""))) return null;
+      if (m[2].replace(/\D/g, "").length < 2) return null;
+      return (m[1] ? -1 : 1) * num(m[2]);
+    };
+    const exprIdx = lines.map((l, i) => (isExpr(l) ? i : -1)).filter((i) => i >= 0);
+    const looksCalc = keyCount >= 5 || /(^|\s)AC(\s|$)/m.test(t) || (exprIdx.length && keyCount >= 2);
+    if (!looksCalc) return null;
+
+    if (exprIdx.length) {
+      // the latest sum (history sits above it); join a sum wrapped over the next line(s)
+      let e = exprIdx[exprIdx.length - 1], start = e;
+      while (start > 0 && /[+\-*/]$/.test(tidy(lines[start - 1]).replace(/\s+/g, "")) && !isKeyRow(lines[start - 1])) start--;
+      const expr = lines.slice(start, e + 1).join("");
+      // the result: first shown number after the sum…
+      for (const l of lines.slice(e + 1)) { const v = asNumber(l); if (v != null) return { total: v, expr }; }
+      // …or an "=" line just above it (some apps put the answer on top)
+      const above = start > 0 ? lines[start - 1] : "";
+      if (/^(=|≈)/.test(above)) { const v = asNumber(above); if (v != null) return { total: v, expr }; }
+      // nothing shown: work it out (may be cut off at the start, so it gets confirmed)
+      const sx = tidy(expr).replace(/\s+/g, "").replace(/,/g, "").replace(/=$/, "").replace(/(\d+(?:\.\d+)?)%/g, "($1/100)");
+      if (/^[\d(]/.test(sx) && /^[\d.+\-*/()]+$/.test(sx)) {
+        try { const v = Function(`"use strict";return (${sx})`)(); if (isFinite(v) && v) return { total: round(v), expr, guessed: true }; } catch {}
+      }
+      return { total: null, expr };
     }
-    // no result line: work the sum out ourselves (only when it starts with a number, i.e. nothing cut off)
-    const s = lines[e].replace(/\s+/g, "").replace(/[−–]/g, "-").replace(/[×x]/g, "*").replace(/÷/g, "/").replace(/,/g, "").replace(/=$/, "");
-    if (/^\d/.test(s) && /^[\d.+\-*/()]+$/.test(s)) {
-      try { const v = Function(`"use strict";return (${s})`)(); if (isFinite(v)) return { total: round(v), expr: lines[e] }; } catch {}
-    }
-    return null;
+    // no sum on screen (after "=" some apps show only the answer): the biggest shown number above the keypad
+    const firstKey = lines.findIndex(isKeyRow);
+    const area = firstKey > 0 ? lines.slice(0, firstKey) : lines;
+    const nums = area.map(asNumber).filter((v) => v != null && !/^\d{1,2}$/.test(String(Math.abs(v))));
+    if (nums.length) { const v = nums.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)); return { total: v, expr: "", guessed: nums.length > 1 }; }
+    return { total: null, expr: "" };
   }
 
   /* ── The check ── */
   function check(text) {
     const r = read(text);
     if (!r) return null;
+    // total not shown, or only worked out from a sum that may be cut off: let the person type / confirm it
+    if (!r.total || r.guessed) { ask(r.expr, r.guessed && r.total > 0 ? r.total : null); return { result: "calculator", total: null }; }
     open(r.total, r.expr);
     return { result: "calculator", total: r.total };
   }
@@ -72,7 +103,7 @@
     const line = (label, v, cls = "") => `<li class="${cls}"><span>${label}</span><b>${rupees(v)}</b></li>`;
     o.innerHTML = `<div class="nm-card al-card acc-sheet calc-sheet" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
       <div class="al-head"><h2 id="calcTitle" class="nm-title">Calculator check</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
-      <div class="calc-top"><small>Your calculator</small><b>${rupees(total)}</b>${expr ? `<span class="calc-expr">${esc(expr)}</span>` : ""}</div>
+      <div class="calc-top"><small>Your calculator</small><div class="calc-total"><b>${rupees(total)}</b><button type="button" class="calc-edit" data-edit>Not right? Edit</button></div>${expr ? `<span class="calc-expr">${esc(expr)}</span>` : ""}</div>
       <ul class="calc-lines">
         ${line(`All banks${k.n ? ` (${k.n})` : ""}`, k.banks)}
         ${k.lent ? line("Lent out", k.lent) : ""}
@@ -103,6 +134,7 @@
     const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
     o.addEventListener("click", (e) => {
       if (e.target === o || e.target.closest(".al-x,[data-close]")) { close(); return; }
+      if (e.target.closest("[data-edit]")) { close(); setTimeout(() => ask(expr, total), 330); return; }
       const go = e.target.closest("[data-go]")?.dataset.go; if (!go) return;
       const gap = Math.abs(diff);
       if (go === "lent") { close(); window.plnrDebts?.open?.({ kind: "lent", amount: gap, note: "calculator check", fromCalc: true }); }
@@ -117,6 +149,31 @@
     });
   }
 
+  /** The total couldn't be read (or was wrong): type it. */
+  function ask(expr, was) {
+    document.getElementById("calcOverlay")?.remove();
+    const o = document.createElement("div");
+    o.id = "calcOverlay"; o.className = "nm-overlay";
+    o.innerHTML = `<div class="nm-card al-card acc-sheet calc-sheet" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
+      <div class="al-head"><h2 id="calcTitle" class="nm-title">Calculator check</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+      <p class="acc-help">${was != null ? "Check the total from your calculator (fix it if needed):" : "This looks like your calculator, but plnr couldn't read its total. Type it:"}</p>
+      ${expr ? `<span class="calc-expr">${esc(expr)}</span>` : ""}
+      <form class="calc-ask"><label class="acc-in">Total ₹<input name="t" type="number" inputmode="decimal" step="0.01" required value="${was != null ? esc(was) : ""}"></label>
+      <div class="acc-actions"><button class="nm-save" type="submit">Check</button></div></form>
+    </div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
+    o.addEventListener("click", (e) => { if (e.target === o || e.target.closest(".al-x")) close(); });
+    o.querySelector("form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = round(+new FormData(e.target).get("t"));
+      if (!isFinite(v) || !v) return;
+      close(); setTimeout(() => open(v, expr), 330);
+    });
+    setTimeout(() => o.querySelector("input")?.focus(), 350);
+  }
+
   /** A gap was explained in Debts (lent / cash): it was already part of your money, not new money. */
   function explained(amount) {
     const s = state(); if (!s) return;
@@ -125,7 +182,7 @@
 
   /** Remaining = the calculator total, moved by what changed in plnr's count since the check. */
   function remaining() {
-    const s = state(); if (!s || !isFinite(+s.total)) return null;
+    const s = state(); if (!s || !isFinite(+s.total) || !+s.total) return null;
     return round(+s.total + (known().total - (+s.base || 0)));
   }
 
@@ -140,5 +197,5 @@
   function refresh() { const lbl = document.getElementById("donutLbl"), val = document.getElementById("donutVal"); if (lbl && val && state()) window.plnrDonut({ lbl, val, legend: document.getElementById("donutLegend") }); }
   window.addEventListener("storage", (e) => { if (e.key === KEY) refresh(); });
 
-  window.plnrCalc = { read, check, open, known, remaining, explained, refresh, state };
+  window.plnrCalc = { read, check, open, ask, known, remaining, explained, refresh, state };
 })();
