@@ -27,9 +27,11 @@
     const al = json("plnr-alerts-v1", []);
     const since = Date.now() - WINDOW_DAYS * 86400000;
     const dis = new Set(state().dismissed);
+    const copies = new Set(dupes().map((d) => d.b.id));   // a message sent twice: count it once until you say both are real
     const out = [];
     for (const acc of list) {
-      const mine = al.filter((x) => A.accountFor(x, list)?.id === acc.id).sort((x, y) => x.time - y.time);
+      const raw = [];
+      const mine = al.filter((x) => A.accountFor(x, list)?.id === acc.id && !copies.has(x.id)).sort((x, y) => x.time - y.time);
       // known balances in time order: each message with "Avl Bal", and the balance you typed
       const points = mine.filter((x) => x.bal != null && x.bal !== "").map((x) => ({ at: x.time, amount: +x.bal, from: x }));
       if (acc.base && acc.base.amount != null && acc.base.at) points.push({ at: +acc.base.at, amount: +acc.base.amount, typed: true });
@@ -46,10 +48,46 @@
         if (dis.has(key)) continue;
         // a payment of exactly that size in the window, on the other side: probably counted twice
         const twin = between.find((y) => Math.abs(y.amount - Math.abs(diff)) < 0.01 && (diff > 0 ? y.kind !== "income" : y.kind === "income"));
-        out.push({ key, acc, from: a.at, to: b.at, diff, twin, typed: !!b.typed || !!a.typed, n: between.length });
+        raw.push({ key, acc, from: a.at, to: b.at, diff, twin, typed: !!b.typed || !!a.typed, n: between.length, startBal: a.amount, endBal: b.amount, expected, between });
       }
+      // Messages sent within minutes of each other can carry their balances out of order: a gap and a
+      // tiny gap right after it are one gap; two gaps that cancel out (within 2 days) are no gap at all.
+      const merged = [];
+      for (const g of raw.sort((x, y) => x.from - y.from)) {
+        const last = merged[merged.length - 1];
+        if (last && last.to === g.from && (g.to - g.from <= 10 * 60000 || last.to - last.from <= 10 * 60000)) {
+          last.to = g.to; last.endBal = g.endBal; last.diff = Math.round((last.diff + g.diff) * 100) / 100;
+          last.between = [...last.between, ...g.between]; last.n = last.between.length; last.typed = last.typed || g.typed;
+          last.expected = last.endBal - last.diff; last.key = `${acc.id}|${last.from}|${last.to}|${last.diff}`; last.twin = null;
+          continue;
+        }
+        if (last && last.to === g.from && Math.abs(last.diff + g.diff) < 1 && g.to - last.from <= 2 * 86400000) { merged.pop(); continue; }
+        merged.push(g);
+      }
+      for (const g of merged) if (Math.abs(g.diff) >= 1 && !dis.has(g.key)) out.push(g);
     }
-    return out.sort((x, y) => y.to - x.to);
+    return out.sort((x, y) => x.from - y.from);   // oldest first, like a bank statement
+  }
+
+  /* ── Same payment twice: identical messages (banks sometimes send one twice); same amount, same bank and
+     the same balance after it can only be one payment. ── */
+  function dupes() {
+    const A = window.plnrAccounts; if (!A) return [];
+    const list = A.load(), al = json("plnr-alerts-v1", []), dis = new Set(state().dismissed), out = [];
+    const since = Date.now() - WINDOW_DAYS * 86400000;
+    const accId = (x) => A.accountFor(x, list)?.id || x.bank;
+    const s = al.filter((x) => x.time >= since).sort((a, b) => a.time - b.time);
+    for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
+      const a = s[i], b = s[j];
+      if (b.time - a.time > 3 * 86400000) break;
+      if (a.kind !== b.kind || Math.abs(a.amount - b.amount) > 0.005 || accId(a) !== accId(b)) continue;
+      const sameBal = a.bal != null && b.bal != null && a.bal !== "" && Math.abs(+a.bal - +b.bal) < 0.01;
+      const sameRef = a.ref && b.ref && String(a.ref) === String(b.ref);
+      if (!sameBal && !sameRef) continue;
+      const key = `d|${a.id}|${b.id}`;
+      if (!dis.has(key)) out.push({ key, a, b, acc: A.accountFor(b, list) });
+    }
+    return out;
   }
 
   /* ── 2. Bank messages plnr couldn't read ── */
@@ -82,28 +120,28 @@
   /* ── The line in the Today card ── */
   let lastCount = -1;
   function summary() {
-    const g = gaps(), u = unreadList();
-    return { g, u, n: g.length + u.length };
+    const g = gaps(), u = unreadList(), d = dupes();
+    return { g, u, d, n: g.length + u.length + d.length };
   }
   function renderBar() {
     const td = document.getElementById("todayCard");
     const A = window.plnrAccounts;
     if (!td || !A || !A.load().length) { document.getElementById("checksBar")?.remove(); return; }
-    const { g, u, n } = summary();
+    const { g, u, d, n } = summary();
     let bar = document.getElementById("checksBar");
-    if (!bar) { bar = document.createElement("button"); bar.type = "button"; bar.id = "checksBar"; bar.addEventListener("click", openSheet); }
+    if (!bar) { bar = document.createElement("button"); bar.type = "button"; bar.id = "checksBar"; bar.addEventListener("click", () => openSheet()); }
     if (bar.parentNode !== td) td.appendChild(bar);
     const banks = A.load().filter((a) => a.status !== "frozen").length;
     bar.className = "checks-bar " + (n ? "warn" : "ok");
     bar.innerHTML = n
-      ? `<span class="ck-ico">!</span><span class="ck-txt"><b>${n} thing${n === 1 ? "" : "s"} to check</b><small>${[g.length ? `${g.length} balance gap${g.length === 1 ? "" : "s"}` : "", u.length ? `${u.length} message${u.length === 1 ? "" : "s"} plnr couldn't read` : ""].filter(Boolean).join(" · ")}</small></span><span class="ck-go">›</span>`
+      ? `<span class="ck-ico">!</span><span class="ck-txt"><b>${n} thing${n === 1 ? "" : "s"} to check</b><small>${[g.length ? `${g.length} balance gap${g.length === 1 ? "" : "s"}` : "", d.length ? `${d.length} counted twice` : "", u.length ? `${u.length} message${u.length === 1 ? "" : "s"} plnr couldn't read` : ""].filter(Boolean).join(" · ")}</small></span><span class="ck-go">›</span>`
       : `<span class="ck-ico">✓</span><span class="ck-txt"><b>Every payment matches your bank balances</b><small>${banks} bank${banks === 1 ? "" : "s"} checked against their balance messages</small></span><span class="ck-go">›</span>`;
     if (lastCount >= 0 && n > lastCount) card({ title: "plnr may have missed a payment", body: "A bank balance doesn't match the payments plnr saw. Tap the check in Today to see it.", tone: "warn" });
     lastCount = n;
   }
 
-  /* ── The checks sheet ── */
-  function openSheet() {
+  /* ── The checks sheet: pick a bank, see its gaps in date order like a bank statement ── */
+  function openSheet(preBank) {
     document.getElementById("ckOverlay")?.remove();
     const o = document.createElement("div");
     o.id = "ckOverlay"; o.className = "nm-overlay";
@@ -112,45 +150,88 @@
     requestAnimationFrame(() => o.classList.add("open"));
     const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
     const box = o.querySelector(".ck-sheet");
-    let cur = { g: [], u: [] };
+    let sel = typeof preBank === "string" ? preBank : "all";
+    let cur = { g: [], u: [], d: [] };
+    const logo = (b, sz) => window.plnrBanks?.logo?.(b, sz) || "";
+    const row = (y) => `<div class="ck-tx ${y.kind === "income" ? "in" : "out"}"><span class="ck-t">${esc(when(y.time))}</span><span class="ck-p">${esc(y.self ? "Self transfer" : y.party || (y.kind === "income" ? "Money in" : "Money out"))}${y.app && y.app !== "Bank SMS" ? ` <small>${esc(y.app)}</small>` : ""}</span><b>${y.kind === "income" ? "+" : "−"}${rupees(y.amount)}</b></div>`;
     const draw = () => {
-      const { g, u } = summary(); cur = { g, u };
+      const all = summary();
+      const accOf = (x) => x.acc?.id || "";
+      const banks = window.plnrAccounts.load().filter((a) => all.g.some((x) => accOf(x) === a.id) || all.d.some((x) => x.acc?.id === a.id) || all.u.some((x) => window.plnrAccounts.bankKey(x.bank) === window.plnrAccounts.bankKey(a.bank)));
+      const pick = (x, id) => sel === "all" || id === sel;
+      const g = all.g.filter((x) => pick(x, accOf(x)));
+      const d = all.d.filter((x) => pick(x, x.acc?.id));
+      const u = all.u.filter((x) => sel === "all" || window.plnrAccounts.bankKey(x.bank) === window.plnrAccounts.bankKey((banks.find((a) => a.id === sel) || {}).bank));
+      cur = { g, u, d };
+      const count = (id) => all.g.filter((x) => accOf(x) === id).length + all.d.filter((x) => x.acc?.id === id).length;
+      const chips = `<div class="ck-chips"><button type="button" class="al-chip ${sel === "all" ? "on" : ""}" data-sel="all">All <small>${all.n}</small></button>${banks.map((a) => `<button type="button" class="al-chip ck-chip ${sel === a.id ? "on" : ""}" data-sel="${esc(a.id)}">${logo(a.bank, "xs")}${esc(a.bank.replace(/\s*(bank|first bank)$/i, ""))}${a.acct ? ` ••${esc(String(a.acct).slice(-4))}` : ""} <small>${count(a.id) || ""}</small></button>`).join("")}</div>`;
       const gapHtml = g.map((x, i) => {
         const out = x.diff < 0, amt = rupees(Math.abs(x.diff));
-        const span = sameDay(x.from, x.to) ? `${when(x.from)} and ${time(x.to)}` : `${when(x.from)} and ${when(x.to)}`;
-        const what = out ? `${amt} went out between ${span} that plnr didn't see.` : `${amt} came in between ${span} that plnr didn't see.`;
-        const twin = x.twin ? `<div class="ck-hint">Or the ${rupees(x.twin.amount)} ${x.twin.kind === "income" ? "from" : "to"} ${esc(x.twin.party || "someone")} (${time(x.twin.time)}) was counted twice.</div>` : "";
-        const typed = x.typed ? `<div class="ck-hint">One of the two balances is the one you typed; if it was off, ignore this.</div>` : "";
-        return `<div class="ck-item ${out ? "out" : "in"}">${window.plnrBanks?.logo?.(x.acc.bank) || ""}<div class="ck-main"><b>${esc(lbl(x.acc))}</b><div>${esc(what)}</div>${twin}${typed}
-          <div class="ck-acts"><button type="button" class="nm-save ck-add" data-gap="${i}">Add it</button><button type="button" class="acc-link" data-ignore="${i}">Ignore</button></div></div></div>`;
+        const list = x.between.length > 6 ? `<details class="ck-seen"><summary>${x.between.length} payments plnr saw in between</summary>${x.between.map(row).join("")}</details>` : x.between.map(row).join("");
+        return `<div class="ck-item stmt ${out ? "out" : "in"}">
+          <div class="ck-head">${logo(x.acc.bank, "sm")}<b>${esc(lbl(x.acc))}</b><span class="ck-diff ${out ? "out" : "in"}">${out ? "−" : "+"}${amt} ${out ? "missing" : "unseen"}</span></div>
+          <div class="ck-bal"><span>${esc(when(x.from))}</span><span>Balance</span><b>${rupees(x.startBal)}</b></div>
+          ${list || `<div class="ck-none">No payments seen in between</div>`}
+          <div class="ck-bal"><span>${esc(when(x.to))}</span><span>Balance</span><b>${rupees(x.endBal)}</b></div>
+          <div class="ck-sum"><span>plnr expected</span><b>${rupees(x.expected)}</b></div>
+          <div class="ck-what">${out ? `${amt} went out of ${esc(lbl(x.acc))} between ${esc(when(x.from))} and ${esc(when(x.to))} without a message plnr saw.` : `${amt} came in between ${esc(when(x.from))} and ${esc(when(x.to))} without a message plnr saw.`} Check this window in your bank app.</div>
+          ${x.twin ? `<div class="ck-hint">Or the ${rupees(x.twin.amount)} ${x.twin.kind === "income" ? "from" : "to"} ${esc(x.twin.party || "someone")} (${esc(when(x.twin.time))}) was counted twice.</div>` : ""}
+          ${x.typed ? `<div class="ck-hint">One of these balances is the one you typed; if it was off, ignore this.</div>` : ""}
+          <div class="ck-acts"><button type="button" class="nm-save ck-add" data-gap="${i}">Add ${out ? "missing" : "unseen"} ${amt}</button><button type="button" class="acc-link" data-ignore="${i}">Ignore</button></div></div>`;
       }).join("");
+      const dupHtml = d.map((x, i) => `<div class="ck-item dup"><div class="ck-head">${logo(x.acc?.bank || x.b.bank, "sm")}<b>${esc(x.acc ? lbl(x.acc) : x.b.bank)}</b><span class="ck-diff">${rupees(x.b.amount)} twice</span></div>
+          ${row(x.a)}${row(x.b)}
+          <div class="ck-what">Same amount and the same balance after both${x.a.ref && x.a.ref === x.b.ref ? " (same reference)" : ""}: your bank sent this message twice. It's one payment.</div>
+          <div class="ck-acts"><button type="button" class="nm-save ck-add" data-dup="${i}">Remove the copy</button><button type="button" class="acc-link" data-dupok="${i}">Both are real</button></div></div>`).join("");
       const unHtml = u.map((x, i) => {
         const a = amountIn(x.text);
-        return `<div class="ck-item msg">${window.plnrBanks?.logo?.(x.bank || x.from) || ""}<div class="ck-main"><b>${esc(x.bank || x.from)}</b><small>${esc(when(x.time))}</small><div class="ck-sms">${esc(x.text)}</div>
-          <div class="ck-acts">${a ? `<button type="button" class="nm-save ck-add" data-msg="${i}" data-kind="expense">Money out ${rupees(a)}</button><button type="button" class="nm-save ck-add in" data-msg="${i}" data-kind="income">Money in ${rupees(a)}</button>` : ""}<button type="button" class="acc-link" data-nomsg="${i}">Not a payment</button></div></div></div>`;
+        return `<div class="ck-item msg"><div class="ck-head">${logo(x.bank || x.from, "sm")}<b>${esc(x.bank || x.from)}</b><small>${esc(when(x.time))}</small></div><div class="ck-sms">${esc(x.text)}</div>
+          <div class="ck-acts">${a ? `<button type="button" class="nm-save ck-add" data-msg="${i}" data-kind="expense">Money out ${rupees(a)}</button><button type="button" class="nm-save ck-add in" data-msg="${i}" data-kind="income">Money in ${rupees(a)}</button>` : ""}<button type="button" class="acc-link" data-nomsg="${i}">Not a payment</button></div></div>`;
       }).join("");
       box.innerHTML = `<div class="al-head"><h2 id="ckTitle" class="nm-title">Payment checks</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+        ${all.n ? chips : ""}
         <div class="acc-picks ck-list">
-          ${g.length ? `<div class="ck-sec">Balance gaps <small>the payments plnr saw don't add up to your bank's balance</small></div>${gapHtml}` : ""}
+          ${d.length ? `<div class="ck-sec">Counted twice</div>${dupHtml}` : ""}
+          ${g.length ? `<div class="ck-sec">Balance gaps <small>oldest first · compare with your bank app</small></div>${gapHtml}` : ""}
           ${u.length ? `<div class="ck-sec">Bank messages plnr couldn't read</div>${unHtml}` : ""}
-          ${!g.length && !u.length ? `<div class="ck-ok"><span>✓</span><b>All clear</b><p>For every bank, the payments plnr saw add up exactly to the balances in your bank messages over the last month. Nothing was missed.</p></div>` : ""}
-          <p class="acc-help ck-how">How this works: most bank messages end with the balance left. Between two balances, every payment must add up to the difference. plnr also re-reads the last few days of bank messages each time you open it, so a message missed while plnr was closed is still caught.</p>
+          ${!g.length && !u.length && !d.length ? `<div class="ck-ok"><span>✓</span><b>All clear</b><p>${sel === "all" ? "For every bank, the payments plnr saw add up exactly to the balances in your bank messages over the last month." : "This bank's payments add up exactly to its balances."}</p></div>` : ""}
+          <p class="acc-help ck-how">How this works: most bank messages end with the balance left. Between two balances, every payment must add up to the difference. A gap means a payment your bank sent no message for (or one plnr couldn't read). plnr also re-reads the last few days of bank messages each time you open it.</p>
         </div>
         <div class="acc-actions"><button class="nm-skip" type="button" data-close>Close</button></div>`;
     };
     o.addEventListener("click", (e) => {
       if (e.target === o || e.target.closest(".al-x,[data-close]")) return close();
+      const sb = e.target.closest("[data-sel]"); if (sb) { sel = sb.dataset.sel; draw(); return; }
       const s = state();
       const ga = e.target.closest("[data-gap]"), gi = e.target.closest("[data-ignore]");
       const ma = e.target.closest("[data-msg]"), mi = e.target.closest("[data-nomsg]");
+      const da = e.target.closest("[data-dup]"), dk = e.target.closest("[data-dupok]");
       if (ga) { const x = cur.g[+ga.dataset.gap]; addFound({ kind: x.diff < 0 ? "expense" : "income", amount: Math.abs(x.diff), bank: x.acc.bank, acct: x.acc.acct, at: x.to - 1000, note: "Found by balance check" }); card({ title: `${rupees(Math.abs(x.diff))} added to ${lbl(x.acc)}`, body: "You can rename it or set its category like any payment.", tone: "good" }); }
       else if (gi) { s.dismissed.push(cur.g[+gi.dataset.ignore].key); saveState(s); }
       else if (ma) { const x = cur.u[+ma.dataset.msg]; addFound({ kind: ma.dataset.kind, amount: amountIn(x.text), bank: x.bank, acct: "", at: x.time, note: "From a bank message" }); s.dismissed.push("u|" + x.id); saveState(s); }
       else if (mi) { s.dismissed.push("u|" + cur.u[+mi.dataset.nomsg].id); saveState(s); }
+      else if (da) { removeCopy(cur.d[+da.dataset.dup]); }
+      else if (dk) { s.dismissed.push(cur.d[+dk.dataset.dupok].key); saveState(s); }
       else return;
       draw(); renderBar();
     });
     draw();
+  }
+
+  /** "Remove the copy": the later alert goes, and one budget entry of that amount on that day (one is kept). */
+  function removeCopy(x) {
+    if (!x) return;
+    const al = json("plnr-alerts-v1", []).filter((a) => a.id !== x.b.id);
+    localStorage.setItem("plnr-alerts-v1", JSON.stringify(al));
+    const day = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+    const days = new Set([day(x.a.time), day(x.b.time)]);
+    const matches = (window.plnrTxList?.() || []).filter((t) => t.kind === x.b.kind && Math.abs(t.amount - x.b.amount) < 0.005 && days.has(t.date) && /^UPI~/.test(t.desc || ""));
+    if (matches.length >= 2) {
+      const drop = matches.find((t) => t.date === day(x.b.time)) || matches[matches.length - 1];
+      let done = false;
+      window.plnrRemoveTx?.((t, kind) => { if (done || t.id !== drop.id || kind !== x.b.kind) return false; done = true; return true; });
+    }
+    card({ title: `Copy removed · ${rupees(x.b.amount)}`, body: matches.length >= 2 ? "Taken out of Payment alerts and your budget; one stays." : "Taken out of Payment alerts.", tone: "good" });
   }
 
   /* ── Keep it up to date ── */
@@ -162,5 +243,5 @@
     .observe(document.body, { childList: true, subtree: true });
   setTimeout(run, 1500);
 
-  window.plnrChecks = { run, gaps, addUnread, open: openSheet };
+  window.plnrChecks = { run, gaps, dupes, addUnread, open: openSheet };
 })();

@@ -75,7 +75,9 @@
     const merged = [];
     for (const p of list.sort((a, b) => a.time - b.time)) {
       const twin = merged.find((q) => q.kind === p.kind && Math.abs(q.amount - p.amount) < 0.005 && (
-        sameRef(q.ref, p.ref) || ((!q.ref || !p.ref) && bk(q.bank) === bk(p.bank) && Math.abs(q.time - p.time) <= 180000)));
+        sameRef(q.ref, p.ref) || ((!q.ref || !p.ref) && bk(q.bank) === bk(p.bank) && Math.abs(q.time - p.time) <= 180000)
+        // the bank sent the same message twice: same amount, same bank, same balance after it
+        || (bk(q.bank) === bk(p.bank) && q.bal >= 0 && p.bal >= 0 && Math.abs(q.bal - p.bal) < 0.01 && Math.abs(q.time - p.time) <= 3 * dayMs)));
       if (!twin) { merged.push(p); continue; }
       if (!twin.ref && p.ref) twin.ref = p.ref;
       if ((p.party || "").length > (twin.party || "").length) twin.party = p.party;
@@ -96,7 +98,8 @@
     // (live alerts can come from the app's notification a few minutes before the SMS: same bank, 10 min)
     const sameBank = (a, p) => !a.bank || !p.bank || (window.plnrAccounts?.bankKey?.(a.bank) || a.bank) === (window.plnrAccounts?.bankKey?.(p.bank) || p.bank);
     const inHistory = (p) => known.some((a) => sameRef(a.ref, p.ref) || (a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005
-      && (Math.abs(a.time - p.time) <= 180000 || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000))));
+      && (Math.abs(a.time - p.time) <= 180000 || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000)
+        || (sameBank(a, p) && a.bal != null && a.bal !== "" && p.bal >= 0 && Math.abs(+a.bal - p.bal) < 0.01 && Math.abs(a.time - p.time) <= 3 * dayMs))));
     const newHist = list.filter((p) => !inHistory(p));
     // Already listed but without a bank (from a Google Pay notification): the SMS names it now
     let linked = 0;

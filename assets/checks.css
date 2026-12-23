@@ -26,3 +26,29 @@
 .ck-ok>span{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.3rem;background:color-mix(in srgb,#22c55e 18%,transparent);color:#22c55e}
 .ck-ok p{margin:0;font-size:.84rem;color:var(--text-2);line-height:1.45}
 .ck-how{margin-top:6px!important}
+/* bank chips + statement view */
+.ck-chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ck-chips::-webkit-scrollbar{display:none}
+.ck-chips .al-chip{flex:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ck-chips small{opacity:.7}
+.ck-item.stmt,.ck-item.dup,.ck-item.msg{display:flex;flex-direction:column;gap:6px}
+.ck-head{display:flex;align-items:center;gap:8px;min-width:0}
+.ck-head b{flex:1;min-width:0;color:var(--text);font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-diff{flex:none;font-size:.78rem;font-weight:600;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--text) 8%,transparent)}
+.ck-diff.out{color:#ef4444;background:color-mix(in srgb,#ef4444 14%,transparent)}
+.ck-diff.in{color:#22c55e;background:color-mix(in srgb,#22c55e 14%,transparent)}
+.ck-bal{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:.78rem;color:var(--text-2)}
+.ck-bal span:nth-child(2){color:var(--text-3)}
+.ck-bal b{color:var(--text);font-variant-numeric:tabular-nums}
+.ck-tx{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 8px;font-size:.78rem;border-left:2px solid var(--border);margin-left:6px}
+.ck-tx .ck-t{color:var(--text-3);white-space:nowrap}
+.ck-tx .ck-p{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-tx .ck-p small{color:var(--text-3)}
+.ck-tx b{font-variant-numeric:tabular-nums;color:var(--text)}
+.ck-tx.in b{color:#22c55e}
+.ck-none{font-size:.76rem;color:var(--text-3);padding:2px 14px}
+.ck-seen summary{cursor:pointer;font-size:.78rem;color:var(--accent);padding:4px 8px;list-style:none}
+.ck-seen summary::before{content:"▸ "}.ck-seen[open] summary::before{content:"▾ "}
+.ck-sum{display:flex;justify-content:space-between;padding:0 8px;font-size:.76rem;color:var(--text-3)}
+.ck-sum b{color:var(--text-2);font-variant-numeric:tabular-nums}
+.ck-what{font-size:.8rem;color:var(--text-2);line-height:1.45}
