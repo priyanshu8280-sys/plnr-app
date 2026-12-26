@@ -386,8 +386,8 @@
       <div class="hero-meter" aria-hidden="true"><span style="width:${pct}%"></span></div>
       <div class="hero-meter-cap"><span>${pct}% in safe accounts</span><span>${frozen ? rupees(frozen) + " frozen · not counted" : biz.length + " bank" + (biz.length === 1 ? "" : "s") + " combined"}${unknown ? ` · ${unknown} without balance` : ""}</span></div>
       <div class="hero-chips">
-        <div class="hero-chip in hb-safe"><span class="hc-ico">${SH().SHIELD_OK}</span><span><span class="hc-lbl">Safe</span><span class="hc-val">${rupees(safe)}</span></span></div>
-        <div class="hero-chip out hb-risk"><span class="hc-ico">${SH().SHIELD_RISK}</span><span><span class="hc-lbl">Unsafe</span><span class="hc-val">${rupees(risk)}</span></span></div>
+        <div class="hero-chip in hb-safe" data-money="safe" role="button" tabindex="0" aria-label="Safe money: banks and payments"><span class="hc-ico">${SH().SHIELD_OK}</span><span><span class="hc-lbl">Safe</span><span class="hc-val">${rupees(safe)}</span></span></div>
+        <div class="hero-chip out hb-risk" data-money="risk" role="button" tabindex="0" aria-label="Unsafe money: banks and payments"><span class="hc-ico">${SH().SHIELD_RISK}</span><span><span class="hc-lbl">Unsafe</span><span class="hc-val">${rupees(risk)}</span></span></div>
       </div>${window.plnrDebts?.heroHtml?.() || ""}`;
   }
 

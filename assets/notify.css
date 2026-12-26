@@ -198,6 +198,15 @@ html { scroll-behavior: smooth; }
 .sf-bank b { font-variant-numeric: tabular-nums; font-size: .9rem; }
 .sf-why { margin: 0; padding-left: 18px; display: grid; gap: 7px; font-size: .82rem; line-height: 1.45; color: var(--text-2); }
 .sf-why b { color: var(--text); }
+/* Safe / Unsafe / Personal / Business windows */
+.sf-sheet .nm-title .ic-shield { width: 22px; height: 22px; margin-right: 8px; vertical-align: -3px; }
+.sf-safe .sf-big { color: #16a34a; } .sf-risk .sf-big { color: #d97706; }
+html[data-theme="dark"] .sf-safe .sf-big { color: #4ade80; } html[data-theme="dark"] .sf-risk .sf-big { color: #fbbf24; }
+.sf-only { margin: 0 0 6px; font-size: .82rem; line-height: 1.45; color: var(--text-3); }
+button.sf-bank { width: 100%; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.sf-bank:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.sf-pays .br-pay { width: 100%; min-height: 44px; }
+.hero-chip[data-money] { cursor: pointer; }
 .td-tile[data-go="safe"] { cursor: pointer; }
 .td-l .ic-shield { margin-right: .25em; }
 .br-row .bk-logo { width: 30px; height: 30px; border-radius: 9px; }

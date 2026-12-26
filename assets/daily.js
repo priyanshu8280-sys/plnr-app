@@ -115,10 +115,10 @@
     // PC: where your money is (from Bank accounts); frozen money is left out.
     const acc = window.plnrAccounts?.load().length ? window.plnrAccounts.totals() : null;
     if (acc) {
-      tiles.push(tile("pc-only bal", "Personal balance", rupees(acc.personal), "usable", "safe"));
-      tiles.push(tile("pc-only bal biz", "Business balance", rupees(acc.business), acc.frozen ? `${rupees(acc.frozen)} frozen, not counted` : "usable", "safe"));
-      tiles.push(tile("pc-only bal safe", `${SHIELD_OK}Safe money`, rupees(acc.safe), "in safe accounts", "safe"));
-      tiles.push(tile("pc-only bal risk", `${SHIELD_RISK}Unsafe money`, rupees(acc.risk), "may get blocked", "safe"));
+      tiles.push(tile("pc-only bal", "Personal balance", rupees(acc.personal), "usable", "m-personal"));
+      tiles.push(tile("pc-only bal biz", "Business balance", rupees(acc.business), acc.frozen ? `${rupees(acc.frozen)} frozen, not counted` : "usable", "m-business"));
+      tiles.push(tile("pc-only bal safe", `${SHIELD_OK}Safe money`, rupees(acc.safe), "in safe accounts", "m-safe"));
+      tiles.push(tile("pc-only bal risk", `${SHIELD_RISK}Unsafe money`, rupees(acc.risk), "may get blocked", "m-risk"));
     }
     tiles.push(tile("", "Spent today", rupees(spentToday), nToday ? `${nToday} payment${nToday > 1 ? "s" : ""}` : "nothing yet"));
     if (tasks.length) tiles.push(tile("tasks", `Tasks today`, String(tasks.length), esc(tasks.slice(0, 2).map((t) => t.text).join(" · ")), "tasks"));
@@ -141,7 +141,74 @@
     else if (go === "add") document.getElementById("addExpenseBtn")?.click();
     else if (go === "recap") showRecap();
     else if (go === "safe") showSafe();
+    else if (go.startsWith("m-")) showMoney(go.slice(2));
   }
+
+  /* ── Safe / Unsafe / Personal / Business: each its own window, worked out only from that group's banks ── */
+  const GROUPS = {
+    safe: { title: "Safe money", icon: SHIELD_OK, in: (a) => a.risk !== "risk", note: "Only your safe banks are counted here.", none: "None of your banks are marked safe." },
+    risk: { title: "Unsafe money", icon: SHIELD_RISK, in: (a) => a.risk === "risk", note: "Only your unsafe banks are counted here. This money may get blocked, so it's better not to rely on it.", none: "None of your banks are marked unsafe." },
+    personal: { title: "Personal balance", icon: "", in: (a) => a.use !== "business", note: "Only your personal banks are counted here.", none: "None of your banks are marked personal." },
+    business: { title: "Business balance", icon: "", in: (a) => a.use === "business", note: "Only your business banks are counted here.", none: "None of your banks are marked business." },
+  };
+  function showMoney(kind) {
+    const G = GROUPS[kind], A = window.plnrAccounts;
+    if (!G || !A) return;
+    const list = A.load(), all = list.filter(G.in);
+    const rows = all.map((a) => ({ a, b: A.balanceOf(a) })).sort((x, y) => (x.a.status === "frozen") - (y.a.status === "frozen") || (y.b.amount || 0) - (x.b.amount || 0));
+    const total = A.totals()[kind], frozen = rows.reduce((s, r) => s + (r.a.status === "frozen" && r.b.known ? r.b.amount : 0), 0);
+    const noBal = rows.filter((r) => !r.b.known).length;
+    const now = new Date(), ym = ymOf(now), ids = new Set(all.map((a) => a.id));
+    const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+    // This month's payments of these banks only
+    const pays = json("plnr-alerts-v1", []).filter((x) => ymOf(new Date(x.time)) === ym && ids.has(A.accountFor(x, list)?.id)).sort((x, y) => y.time - x.time);
+    const add = (f) => pays.filter(f).reduce((s, x) => s + (+x.amount || 0), 0);
+    const inn = add((x) => !x.self && x.kind === "income"), out = add((x) => !x.self && x.kind !== "income");
+    const moved = add((x) => x.self && x.kind === "income") - add((x) => x.self && x.kind !== "income");   // to / from your banks outside this group
+    const signed = (n) => (n < 0 ? "−" : "") + rupees(n);
+    const payRow = (x) => {
+      const inc = x.kind === "income", acc = A.accountFor(x, list);
+      const who = x.self ? (inc ? "From your other bank" : "To your other bank") : x.party || (inc ? "Money in" : "Money out");
+      return `<button type="button" class="br-pay" data-tx="${esc(x.id)}"><span class="br-payico ${x.self ? "self" : inc ? "in" : ""}">${x.self ? "⇄" : inc ? "↙" : "↗"}</span><span class="br-paywho">${esc(who)}<small>${esc(new Date(x.time).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))} · ${esc(acc?.bank || "")}</small></span><b class="${inc && !x.self ? "in" : ""}">${inc ? "+" : "−"}${rupees(x.amount)}</b></button>`;
+    };
+    const FIRST = 20;
+    document.getElementById("sfOverlay")?.remove();
+    const o = document.createElement("div");
+    o.id = "sfOverlay"; o.className = "nm-overlay";
+    o.innerHTML = `<div class="nm-card al-card acc-sheet sf-sheet sf-${kind}" role="dialog" aria-modal="true" aria-labelledby="sfTitle">
+      <div class="al-head"><h2 id="sfTitle" class="nm-title">${G.icon}${G.title}</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+      <div class="acc-picks sf-body">
+        <div class="sf-hero"><span class="sf-big">${signed(total)}</span><span class="sf-unit">${total > 0 ? `${rupees(total / daysLeft)} a day for ${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "right now"}</span></div>
+        <p class="sf-only">${G.note}</p>
+        ${all.length ? `<div class="sf-sec">Banks <small>${all.length}</small></div>
+        <div class="sf-banks">${rows.map(({ a, b }) => `<button type="button" class="sf-bank" data-bank="${esc(a.id)}">${window.plnrBanks?.logo?.(a.bank) || "<span></span>"}<span class="sf-bn">${esc(a.bank)}${a.acct ? ` <small>••${esc(String(a.acct).slice(-4))}</small>` : ""}<span class="sf-bt">${a.use === "business" ? "Business" : "Personal"}${a.status === "frozen" ? ` · <span class="sf-tag frozen">Frozen, not counted</span>` : ""}</span></span><b class="${a.status === "frozen" ? "dim" : ""}">${b.known ? signed(b.amount) : "not set"}</b></button>`).join("")}</div>
+        ${noBal ? `<p class="sf-only">${noBal} bank${noBal > 1 ? "s have" : " has"} no balance set, so ${noBal > 1 ? "they count" : "it counts"} as ₹0.</p>` : ""}
+        <div class="sf-sec">This month <small>these banks only</small></div>
+        <div class="sf-math">
+          <div><span>Money in</span><b class="in">+${rupees(inn)}</b></div>
+          <div><span>Money out</span><b>−${rupees(out)}</b></div>
+          ${Math.abs(moved) >= 1 ? `<div><span>Moved ${moved > 0 ? "in from" : "out to"} your other banks</span><b>${moved > 0 ? "+" : "−"}${rupees(moved)}</b></div>` : ""}
+          ${frozen ? `<div><span>Frozen (not counted)</span><b class="dim">${rupees(frozen)}</b></div>` : ""}
+        </div>
+        <div class="sf-sec">Payments <small>${pays.length} this month</small></div>
+        <div class="sf-pays">${pays.slice(0, FIRST).map(payRow).join("") || `<p class="sf-only">No payments from these banks this month.</p>`}</div>
+        ${pays.length > FIRST ? `<button type="button" class="nm-skip" data-allpays>Show all ${pays.length}</button>` : ""}` : `<p class="sf-only">${G.none} You can change this in each bank's settings.</p>`}
+      </div>
+      <div class="acc-actions"><button class="nm-save" type="button" id="sfDone">Done</button></div></div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
+    o.addEventListener("click", (e) => {
+      const tx = e.target.closest("[data-tx]"), bank = e.target.closest("[data-bank]"), more = e.target.closest("[data-allpays]");
+      if (tx) window.plnrBanks?.openTx(tx.dataset.tx);
+      else if (bank) { close(); window.plnrBanks?.open(bank.dataset.bank); }
+      else if (more) { o.querySelector(".sf-pays").innerHTML = pays.map(payRow).join(""); more.remove(); }
+      else if (e.target === o || e.target.closest(".al-x,#sfDone")) close();
+    });
+  }
+  // The Safe / Unsafe boxes on the name card open the same windows
+  document.addEventListener("click", (e) => { const c = e.target.closest?.("[data-money]"); if (c) showMoney(c.dataset.money); });
+  document.addEventListener("keydown", (e) => { const c = (e.key === "Enter" || e.key === " ") && e.target.closest?.("[data-money]"); if (c) { e.preventDefault(); showMoney(c.dataset.money); } });
 
   /* ── "Safe to spend": how it's worked out, where the money is, why it isn't your bank total ── */
   function showSafe() {
