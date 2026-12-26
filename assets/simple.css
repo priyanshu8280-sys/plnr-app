@@ -1,0 +1,55 @@
+/* Simple view (phones). Everything hidden here is one tap away: "Charts and details" or "More settings". */
+#simpleHome{display:grid;gap:12px;margin-bottom:12px;min-width:0}
+#simpleHome button{font:inherit;color:inherit;cursor:pointer}
+html.simple #viewBudget .main{display:flex;flex-direction:column}
+html.simple #viewBudget .main>*{order:2}
+html.simple #viewBudget .main>#hero{order:0;margin-bottom:12px}
+html.simple #viewBudget .main>#simpleHome{order:1}
+
+/* Home: only the name card and the simple part until details are opened */
+html.simple:not(.simple-open) #viewBudget .main>:not(#hero):not(#simpleHome){display:none!important}
+html.simple #viewBudget .hero-chips,html.simple #viewBudget .hero-meter-cap,html.simple #themeBtn{display:none!important}
+html.simple #viewBudget .hero-top{margin-bottom:16px}
+html.simple #viewBudget .hero-amount{margin-bottom:12px}
+html.simple #todayCard .td-add{display:none}
+html.simple:not(.simple-open) #fab{display:none!important}
+html.simple.sm-nobanks .tab-item.banks-tab{display:none!important}
+
+.sm-day{border:0;background:none;padding:2px 6px;text-align:center;font-size:.86rem!important;color:var(--text-2)!important;min-height:32px}
+.sm-day b{color:var(--accent);font-weight:600}
+.sm-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sm-act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:60px;border-radius:18px;border:1px solid var(--border);background:var(--surface);font-size:1rem!important;font-weight:600;transition:transform .12s ease}
+.sm-act:active,.sm-row:active,.sm-need:active{transform:scale(.98)}
+.sm-act span{font-size:1.35rem;line-height:1}
+.sm-act.out{background:var(--accent);border-color:var(--accent);color:#fff!important}
+.sm-need{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent);text-align:left;font-size:.86rem!important}
+.sm-need i,.sm-more i{font-style:normal;color:var(--text-3)}
+
+#simpleHome .sm-list{margin:0;padding:16px 16px 8px}
+.sm-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.sm-head h2{margin:0;font:400 1.4rem/1.2 Instrument Serif,serif;color:var(--text)}
+.sm-head span{font-size:.74rem;color:var(--text-3)}
+.sm-head b{font-weight:600;color:var(--text-2)}
+.sm-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:58px;padding:9px 2px;border:0;border-top:1px solid var(--border);background:none;text-align:left}
+.sm-head+.sm-row{border-top:0}
+.sm-who{min-width:0}
+.sm-who b{display:block;font-size:.94rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sm-who small{display:block;margin-top:2px;font-size:.74rem;color:var(--text-3)}
+.sm-amt{flex:none;font-size:.96rem;font-weight:600}
+.sm-row.in .sm-amt{color:#16a34a}
+html[data-theme="dark"] .sm-row.in .sm-amt{color:#4ade80}
+.sm-all{width:100%;min-height:46px;border:0;border-top:1px solid var(--border);background:none;color:var(--accent)!important;font-size:.86rem!important}
+.sm-empty{margin:0;padding:22px 0 24px;text-align:center;line-height:1.6;font-size:.9rem;color:var(--text-2)}
+.sm-more{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:0;background:none;color:var(--text-2)!important;font-size:.86rem!important}
+
+/* Add sheet */
+.sm-sheetmore{display:none}
+html.simple #sheet:not(.sm-full) :is(#dateField,#fixedToggleWrap,.field:has(#fDesc)){display:none!important}
+html.simple #sheet:not(.sm-full) .sm-sheetmore{display:block;width:100%;min-height:44px;padding:8px 2px;border:0;background:none;color:var(--accent);font:inherit;font-size:.82rem;text-align:left;cursor:pointer}
+html.simple #sheet .qa-recent{display:none}
+
+/* Settings */
+#settingsMore{display:none}
+html.simple #settingsMore{display:flex}
+html.simple #settingsSheet:not(.sm-allset) .settings-item:not(.sm-keep){display:none!important}
+@media (min-width:66rem){#settingsSimple{display:none!important}}

@@ -20,6 +20,8 @@
   const root = document.documentElement;
   if (window.PlnrAndroid) root.classList.add("in-app");
   if (/[?&]updated/.test(location.search)) root.classList.add("no-splash"); // silent update reload
+  // Simple view on phones, unless turned off in Settings (see assets/simple.js)
+  try { if (window.matchMedia("(max-width: 65.99rem)").matches && localStorage.getItem("plnr-view-v1") !== "full") root.classList.add("simple"); } catch {}
   root.dataset.theme = theme;
   root.dataset.accent = look.accent || "azure";
   root.style.colorScheme = theme;

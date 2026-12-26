@@ -1,8 +1,5 @@
 /* First open: guided start */
 .ob-card{width:min(440px,92vw);overflow:hidden}
-.ob-dots{display:flex;gap:6px;justify-content:center;margin:-4px 0 14px}
-.ob-dots i{width:22px;height:4px;border-radius:4px;background:color-mix(in srgb,var(--text) 14%,transparent);transition:background .35s ease,width .35s ease}
-.ob-dots i.on{background:var(--accent);width:30px}
 .ob-body{display:flex;flex-direction:column}
 .ob-in{animation:ob-in .38s cubic-bezier(.2,.9,.3,1) both}
 .ob-in-back{animation:ob-in-back .38s cubic-bezier(.2,.9,.3,1) both}
