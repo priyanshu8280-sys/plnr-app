@@ -311,9 +311,9 @@
     const gap = round((income - spent) - money);
     if (!legend || !here || Math.abs(gap) < 1) { row?.remove(); return; }
     if (!row) { row = document.createElement("div"); row.id = "calcGap"; row.className = "calc-gap"; legend.after(row); }
-    row.innerHTML = `<span>Income − Expenses <b>${rupees(income - spent)}</b> · your money <b>${rupees(money)}</b><br>
-      <b class="${gap > 0 ? "neg" : "pos"}">${rupees(Math.abs(gap))} ${gap > 0 ? "spent, not recorded" : "money in, not recorded"}</b></span>
-      <button type="button" data-gaprec="${gap}">Record it</button>`;
+    row.innerHTML = `<b class="${gap > 0 ? "neg" : "pos"}">${rupees(Math.abs(gap))} ${gap > 0 ? "spent but not added" : "received but not added"}</b>
+      <small>plnr expects ${rupees(income - spent)}, you have ${rupees(money)}</small>
+      <button type="button" data-gaprec="${gap}">${gap > 0 ? "Add as spent" : "Add as income"}</button>`;
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest?.("[data-gaprec]"); if (!b) return;
