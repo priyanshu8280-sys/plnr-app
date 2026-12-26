@@ -33,7 +33,7 @@
     return !!h && h === g && Math.min(x.length, y.length) >= 3 && (x.endsWith(y) || y.endsWith(x));
   }
   // The end of a UPI ID says who made it: a bank's own app, or a payment app you use with one of your banks
-  const BANK_HANDLE = { cnrb: "Canara Bank", pnb: "PNB", kotak: "Kotak Bank", hdfcbank: "HDFC Bank", axisbank: "Axis Bank", idfcbank: "IDFC FIRST Bank", idfcfirst: "IDFC FIRST Bank", sbi: "SBI", icici: "ICICI Bank", yesbank: "YES Bank" };
+  const BANK_HANDLE = { cnrb: "Canara Bank", pnb: "PNB", kotak: "Kotak Bank", hdfcbank: "HDFC Bank", axisbank: "Axis Bank", idfcbank: "IDFC FIRST Bank", idfcfirst: "IDFC FIRST Bank", sbi: "SBI", icici: "ICICI Bank", yesbank: "YES Bank", yes: "YES Bank" };
   const APP_HANDLE = [[/^ok(sbi|icici|axis|hdfcbank)$/, "Google Pay"], [/^(ybl|ibl|axl)$/, "PhonePe"], [/^(paytm|pt(yes|axis|hdfc|sbi))$/, "Paytm"], [/^naviaxis$/, "Navi"], [/^wa(axis|hdfcbank|icici|sbi)$/, "WhatsApp Pay"], [/^(apl|yapl|rapl)$/, "Amazon Pay"]];
   function byHandle(vpa, list) {
     const h = String(vpa).toLowerCase().split("@")[1] || "", one = (l) => (l.length === 1 ? l[0] : null);

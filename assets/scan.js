@@ -261,7 +261,7 @@
       // GPay / PhonePe show your note as a short line just under the amount and name
       const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l));
       for (const cand of i >= 0 ? lines.slice(i + 1, i + 4) : []) {
-        if (/^[A-Za-z][A-Za-z0-9 ,.'!&-]{2,40}$/.test(cand) && !NOT_NAME.test(cand) && !BANKS.some(([re]) => re.test(cand)) && !APPS.some(([re]) => re.test(cand))
+        if (/^[A-Za-z][A-Za-z0-9 ,.'!&-]{2,40}$/.test(cand) && !NOT_NAME.test(cand) && !/^(pay again|check.{0,2}balance|balance pay|split (expense|bill)|view details|share|having issues|send again|repeat|congratulations|scratch|cashback|home|scan)\b/i.test(cand) && !BANKS.some(([re]) => re.test(cand)) && !APPS.some(([re]) => re.test(cand))
           && cleanName(cand) !== out.party && !/@/.test(cand) && !/\b(paid|received|successful|completed|pending|failed|to|from)\b/i.test(cand)) { set("note", cand, "low"); break; }
       }
     }
