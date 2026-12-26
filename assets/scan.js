@@ -206,26 +206,48 @@
     return alertsLoad().find((a) => (a.kind === "income" ? "income" : "expense") === t.kind && Math.abs(a.amount - t.amount) < 0.005 && iso(new Date(a.time)) === t.date && (!a.party || !partyOf(t.desc) || sameName(a.party, partyOf(t.desc)))) || null;
   }
 
+  /** UTR against UTR: "same", "near" (one or two digits misread), "different", or "" when there's nothing to compare. */
+  function refCompare(a, b) {
+    a = String(a || "").toUpperCase(); b = String(b || "").toUpperCase();
+    if (!a || !b) return "";
+    if (a === b) return "same";
+    if (!/^\d{12}$/.test(a) || !/^\d{12}$/.test(b)) return "";   // an app's own ID next to a UTR says nothing
+    let off = 0; for (let i = 0; i < 12; i++) if (a[i] !== b[i]) off++;
+    return off <= 2 ? "near" : "different";
+  }
+  const refOf = (t) => t.info?.ref || alertFor(t)?.ref || "";
+  const nameOf = (t) => partyOf(t.desc) || t.info?.party || alertFor(t)?.party || "";
+  const timeOf = (t) => { if (t.info?.time) return t.info.time; const a = alertFor(t); if (!a) return ""; const d = new Date(a.time); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
   function findMatches(p) {
-    const list = window.plnrTxList?.() || [];
+    let list = window.plnrTxList?.() || [];
     if (p.ref) {
       const byInfo = list.find((t) => t.info?.ref && String(t.info.ref).toUpperCase() === p.ref);
       if (byInfo) return { level: "exact", list: [byInfo] };
       const al = alertsLoad().find((a) => a.ref && String(a.ref).toUpperCase() === p.ref);
       if (al) {
-        const t = list.find((x) => x.kind === (al.kind === "income" ? "income" : "expense") && Math.abs(x.amount - al.amount) < 0.005 && x.date === iso(new Date(al.time)));
+        const t = list.find((x) => x.kind === (al.kind === "income" ? "income" : "expense") && Math.abs(x.amount - al.amount) < 0.005 && x.date === iso(new Date(al.time)))
+          || list.find((x) => x.kind === (al.kind === "income" ? "income" : "expense") && Math.abs(x.amount - al.amount) < 0.005 && Math.abs(dayDiff(x.date, iso(new Date(al.time)))) <= 1 && sameName(nameOf(x), al.party));
         if (t) return { level: "exact", list: [t], alert: al };
         if (al.self) return { level: "exact-self", list: [], alert: al };
       }
     }
-    const same = list.filter((t) => t.kind === p.kind && Math.abs(t.amount - p.amount) < 0.005);
+    // a different UTR is a different payment, even with the same name, amount and day
+    const same = list.filter((t) => t.kind === p.kind && Math.abs(t.amount - p.amount) < 0.005 && !(p.conf?.ref !== "low" && Math.abs(dayDiff(t.date, p.date)) <= 1 && refCompare(p.ref, refOf(t)) === "different"));
     const likely = same.filter((t) => t.date === p.date && (() => {
       const al = alertFor(t);
+      if (refCompare(p.ref, refOf(t)) === "near") return true;
       if (p.party && (sameName(partyOf(t.desc), p.party) || sameName(t.info?.party, p.party) || sameName(al?.party, p.party))) return true;
       if (p.bank && (A_bank(t.desc) === p.bank || al?.bank === p.bank)) return true;
       if (p.time && al && Math.abs(al.time - tsOf(p)) <= 30 * 60000) return true;
       return false;
     })());
+    if (likely.length > 1) {   // the UTR, then the time, tells which one it is
+      const mins = (x) => { const [h, mi] = String(x).split(":").map(Number); return h * 60 + mi; };
+      const near = likely.filter((t) => refCompare(p.ref, refOf(t)) === "near"), timed = p.time ? likely.filter((t) => timeOf(t) && Math.abs(mins(timeOf(t)) - mins(p.time)) <= 2) : [];
+      const best = near.length === 1 ? near : timed.length === 1 ? timed : null;
+      if (best) return { level: "likely", list: best };
+    }
     if (likely.length) return { level: likely.length === 1 ? "likely" : "several", list: likely };
     const possible = same.filter((t) => Math.abs(dayDiff(t.date, p.date)) <= 1).sort((a, b) => Math.abs(dayDiff(a.date, p.date)) - Math.abs(dayDiff(b.date, p.date)));
     if (possible.length) return { level: "possible", list: possible };
@@ -335,7 +357,7 @@
         o.querySelector("[data-bankq]").textContent = kind === "income" ? "Which bank did it come into?" : "Which bank was it paid from?";
         o.querySelectorAll("[data-acc]").forEach((b) => { b.classList.toggle("on", b.dataset.acc === acc); b.setAttribute("aria-pressed", String(b.dataset.acc === acc)); });
         const a = accs.find((x) => x.id === acc), bal = a && A.balanceOf(a), n = now(), el = o.querySelector("[data-bal]");
-        el.textContent = !a || !n.amount ? "" : findMatches(n).level === "exact" ? "This payment is already in plnr. Its missing details will be filled in."
+        el.textContent = !a || !n.amount ? "" : findMatches(n).level === "exact" ? "Duplicate: this payment is already in plnr, so it won't be added again."
           : !bal.known ? `${a.bank} has no balance set, so only the entry is added.`
           : tsOf(n) > (bal.since || 0) ? `${a.bank}: ${signed(bal.amount)} → ${signed(bal.amount + (kind === "income" ? n.amount : -n.amount))}`
           : `${a.bank}'s balance is newer than this payment, so it stays ${signed(bal.amount)}.`;
@@ -371,6 +393,48 @@
   /** "HDFC Bank balance: ₹550" for the result card. */
   const balanceLine = (p) => { const a = window.plnrAccounts?.accountFor?.(p), b = a && window.plnrAccounts.balanceOf(a); return b?.known ? `${a.bank} balance: ${signed(b.amount)}` : ""; };
 
+  /** The payment is already in plnr: show both side by side. sure = same UTR. → true when it should be added anyway. */
+  function duplicate(t, p, { sure, blob, filled = [] } = {}) {
+    return new Promise((resolve) => {
+      const inc = p.kind === "income", mine = (x) => "You" + (x ? ` · ${x}` : "");
+      const bankOld = A_bank(t.desc) || t.info?.bank || "", when = (d, tm) => `${new Date(d + "T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}${tm ? ", " + fmtTime(tm) : ""}`;
+      const oldName = nameOf(t), oldTime = timeOf(t), oldRef = refOf(t), rc = refCompare(p.ref, oldRef);
+      const nameSame = !p.party || !oldName ? null : sameName(p.party, oldName);
+      const bankSame = !p.bank || !bankOld ? null : p.bank === bankOld;
+      const other = [p.party || "not shown", oldName || "not saved", nameSame], me = [mine(p.bank), mine(bankOld), bankSame];
+      const rows = [
+        ["UTR / Ref", p.ref || "not shown", oldRef || "not saved", rc === "same" ? true : rc ? false : null],
+        ["Amount", rupees(p.amount), rupees(t.amount), Math.abs(p.amount - t.amount) < 0.005],
+        ["Date", when(p.date, p.time), when(t.date, oldTime), p.date === t.date],
+        ["Sender", ...(inc ? other : me)], ["Receiver", ...(inc ? me : other)],
+      ];
+      const mark = (v) => v === true ? `<i class="ok" aria-label="same">✓</i>` : v === false ? `<i class="no" aria-label="different">≠</i>` : `<i aria-label="can't compare">–</i>`;
+      document.getElementById("scDup")?.remove(); document.getElementById("scToast")?.remove();
+      const o = document.createElement("div");
+      o.id = "scDup"; o.className = "nm-overlay";
+      o.innerHTML = `<div class="nm-card al-card acc-sheet sc-dup" role="alertdialog" aria-modal="true" aria-labelledby="scdTitle" aria-describedby="scdText">
+        <div class="al-head"><h2 id="scdTitle" class="nm-title">${sure ? "Duplicate payment" : "Is this a duplicate?"}</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+        <div class="acc-picks scd-body">
+          <p id="scdText" class="scd-msg">${sure ? "This payment is already in plnr, with the same UTR. It was not added again." : rc === "near" ? "A payment with almost the same UTR is already in plnr. A digit may have been misread." : "A payment like this is already in plnr, but there's no UTR to compare."}</p>
+          <table class="scd-table"><thead><tr><th></th><th scope="col">Scanned</th><th scope="col">In plnr</th><th></th></tr></thead><tbody>
+          ${rows.map(([k, a, b, v]) => `<tr class="${v === false ? "diff" : ""}"><th scope="row">${k}</th><td>${esc(a)}</td><td>${esc(b)}</td><td>${mark(v)}</td></tr>`).join("")}</tbody></table>
+          ${filled.length ? `<p class="acc-help">Missing details added to the old entry: ${esc(filled.join(", "))}.</p>` : ""}
+        </div>
+        <div class="acc-actions">${sure ? `<button class="nm-skip" type="button" data-view>View entry</button><button class="nm-save" type="button" data-no>OK</button>`
+          : `<button class="nm-skip" type="button" data-yes>It's a new payment, add it</button><button class="nm-save" type="button" data-no>Same payment, don't add</button>`}</div></div>`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => o.classList.add("open"));
+      window.plnrBuzz?.(30);
+      const close = (v) => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); resolve(v); };
+      o.addEventListener("click", (e) => {
+        if (e.target.closest("[data-yes]")) close("add");
+        else if (e.target.closest("[data-no]")) close("same");
+        else if (e.target.closest("[data-view]")) { close("same"); setTimeout(() => window.plnrEditTx?.(t.kind, t.id), 330); }
+        else if (e.target === o || e.target.closest(".al-x")) close("closed");
+      });
+    });
+  }
+
   /** The heart of it: one read screenshot → update, add, ask, or say why not. */
   async function handle(text, blob, opts = {}) {
     // A calculator screenshot (your own money count): compare it with plnr instead of reading a payment
@@ -399,6 +463,11 @@
     // Self transfer only when both sides are you: the reader found no one else's name (only yours)
     const self = !!(p.party && window.plnrSelf?.isOwn?.(p.party));
     if (self && !window.plnrSelf.counted()) {
+      const old = p.ref && alertsLoad().find((a) => a.self && refCompare(a.ref, p.ref) === "same" && a.kind === p.kind);
+      if (old) {
+        await duplicate({ kind: p.kind, id: "", amount: +old.amount, date: iso(new Date(old.time)), desc: "", info: { ref: old.ref, party: old.party, bank: old.bank } }, p, { sure: true });
+        return { result: "duplicate", p };
+      }
       const r = upsertAlert(p, { self: true });
       await keepShot([r.id], blob);
       undoStack.push({ type: "alert", r });
@@ -412,7 +481,21 @@
       else if (confirm(`Is this payment ${rupees(p.altAmount)}?\n\nThe screenshot reads ${rupees(p.amount)}, but the "₹" sign may have been read as a digit.\n\nOK = ${rupees(p.altAmount)} · Cancel = ${rupees(p.amount)}`)) p.amount = p.altAmount;
     }
     const m = findMatches(p);
-    if (m.level === "exact" || m.level === "likely") return update(m.list[0], p, blob, m.alert);
+    if (m.level === "exact" || m.level === "likely") {
+      const t = m.list[0], nameNow = partyOf(t.desc), sure = m.level === "exact";
+      // an entry still waiting for its details ("Found by calculator check", no name yet): this scan completes it
+      if (!sure && (!nameNow || PLACEHOLDER.test(nameNow)) && refCompare(p.ref, refOf(t)) !== "near") return update(t, p, blob, m.alert);
+      if (sure) {
+        const u = Math.abs(t.amount - p.amount) < 0.005 ? await update(t, p, blob, m.alert, true) : null;
+        const now = (window.plnrTxList?.() || []).find((x) => x.id === t.id) || t;
+        await duplicate(t, p, { sure, blob, filled: (u?.changes || []).map((c) => c.replace(/^\+ /, "")) });
+        return { result: "duplicate", p, id: now.id };
+      }
+      const say = await duplicate(t, p, { sure, blob });
+      if (say === "add") return add(p, blob);
+      if (say === "same") await update(t, p, blob, m.alert, true);
+      return { result: "duplicate", p, id: t.id };
+    }
     if (m.level === "several" || m.level === "possible") return pick(m.list, p, blob);
     return add(p, blob);
   }
@@ -435,14 +518,15 @@
     return { result: "added", p, id };
   }
 
-  async function update(t, p, blob, al) {
+  /** quiet: no questions and no message (the duplicate window says it). */
+  async function update(t, p, blob, al, quiet) {
     const changes = [], prev = { desc: t.desc, category: t.category, info: t.info ? { ...t.info } : undefined, date: t.date };
     const next = { desc: t.desc, category: t.category, info: { ...(t.info || {}) }, date: t.date };
     // Ask before changing the amount or the day.
     if (Math.abs(t.amount - p.amount) > 0.005) {
       if (!confirm(`The screenshot says ${rupees(p.amount)}, but the entry is ${rupees(t.amount)}. Keep the entry's amount?\n\nOK = keep ${rupees(t.amount)} · Cancel = stop`)) return { result: "cancelled", p };
     }
-    if (p.date !== t.date && p.conf.date === "high" && Math.abs(dayDiff(p.date, t.date)) === 1) {
+    if (!quiet && p.date !== t.date && p.conf.date === "high" && Math.abs(dayDiff(p.date, t.date)) === 1) {
       if (confirm(`The screenshot is dated ${p.date}, the entry ${t.date}. Move the entry to ${p.date}?`)) { next.date = p.date; changes.push(`${t.date} → ${p.date}`); }
     }
     const nameNow = partyOf(t.desc);
@@ -476,7 +560,7 @@
     const r = upsertAlert({ ...p, date: next.date }, { match: { ...t, desc: prev.desc }, match2: { ...t, desc: next.desc } });
     if (!changes.length) undoStack.push({ type: "alert", r });
     await keepShot([r.id, t.id], blob);
-    toast({
+    if (!quiet) toast({
       title: changes.length ? `Updated: ${rupees(t.amount)} ${t.kind === "income" ? "from" : "paid to"} ${p.party || nameNow || "someone"}` : `Already up to date · ${rupees(t.amount)}`,
       lines: changes.length ? changes.slice(0, 6) : ["This payment is already in plnr. Screenshot saved with it."],
       alertId: r.id, entry: { kind: t.kind, id: t.id },
@@ -506,10 +590,10 @@
       const o = document.createElement("div");
       o.id = "scPick"; o.className = "nm-overlay";
       o.innerHTML = `<div class="nm-card al-card sc-card" role="dialog" aria-modal="true" aria-label="Which payment is this?">
-        <div class="al-head"><h2 class="nm-title">Which one is it?</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
-        <p class="acc-help">The screenshot shows <b>${rupees(p.amount)}</b> ${p.kind === "income" ? "from" : "to"} <b>${esc(p.party || "someone")}</b> on ${esc(p.date)}${p.time ? " at " + fmtTime(p.time) : ""}.</p>
+        <div class="al-head"><h2 class="nm-title">Is this a duplicate?</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+        <p class="acc-help">The screenshot shows <b>${rupees(p.amount)}</b> ${p.kind === "income" ? "from" : "to"} <b>${esc(p.party || "someone")}</b> on ${esc(p.date)}${p.time ? " at " + fmtTime(p.time) : ""}. Payments like it are already in plnr. If it's one of these, tap it and nothing is added twice.</p>
         <div class="sc-opts">${list.map((t, i) => `<button type="button" class="sc-opt" data-i="${i}"><b>${esc(partyOf(t.desc) || t.desc || "No detail")}</b><small>${esc(t.date)} · ${esc(t.category || "")}</small><span>${rupees(t.amount)}</span></button>`).join("")}</div>
-        <button class="nm-save" type="button" data-new>It's a new one</button></div>`;
+        <button class="nm-save" type="button" data-new>It's a new payment, add it</button></div>`;
       document.body.appendChild(o);
       requestAnimationFrame(() => o.classList.add("open"));
       const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
