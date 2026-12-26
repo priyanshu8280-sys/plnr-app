@@ -314,6 +314,7 @@
     const inc = x.kind === "income", d = new Date(x.time), e = entryFor(x);
     const acct = A()?.accountFor(x), bankLbl = x.bank ? x.bank + (x.acct ? " ••" + String(x.acct).slice(-4) : "") : "";
     const row = (k, v, extra = "") => v ? `<div class="tx-row"><span>${k}</span><b>${v}</b>${extra}</div>` : "";
+    const fix = /^found by (calculator|balance) check$/i.test(x.party || "") && !x.ref;   // added by a check, not a real bank message
     document.getElementById("txOverlay")?.remove();
     const o = document.createElement("div");
     o.id = "txOverlay"; o.className = "nm-overlay tx-overlay";
@@ -332,7 +333,7 @@
         ${x.bal != null && x.bal !== "" ? row("Bank balance after", rupees(x.bal)) : ""}
         ${acct?.status === "frozen" ? row("Account", "Frozen") : ""}
       </div>
-      ${e ? `<button class="nm-skip" type="button" data-edit>Edit in budget</button>` : ""}</div>
+      ${e ? `<button class="nm-skip" type="button" data-edit>Edit in budget</button>` : ""}${fix ? `<button class="nm-skip tx-rm" type="button" data-fixrm>Remove this correction</button>` : ""}</div>
       <div class="tx-shot" id="txShot" hidden></div>
       <input type="file" accept="image/*" id="txFile" hidden></div>`;
     document.body.appendChild(o);
@@ -344,6 +345,17 @@
       if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); c.textContent = "Copied"; } catch { c.textContent = "Can't copy"; } return; }
       if (ev.target.closest("[data-add]")) return o.querySelector("#txFile").click();
       if (ev.target.closest("[data-del]")) { if (confirm("Remove this screenshot from plnr.? (It stays in your gallery.)")) { await shotDel(x.id); showShot(); } return; }
+      if (ev.target.closest("[data-fixrm]")) {
+        if (!confirm(`Remove this ${rupees(x.amount)} correction from ${bankLbl || "plnr"}?\n\n${bankLbl || "The bank"} goes ${inc ? "down" : "up"} by ${rupees(x.amount)}.${e ? " Its entry in your budget is removed too." : ""}`)) return;
+        // made after your last calculator check: that total already allowed for it
+        if (/-calc-/.test(x.id) && x.time > (+window.plnrCalc?.state?.()?.at || Infinity)) window.plnrCalc.explained(inc ? -x.amount : +x.amount);
+        localStorage.setItem("plnr-alerts-v1", JSON.stringify(alerts().filter((a) => a.id !== x.id)));
+        if (e) window.plnrRemoveTx?.((t) => t.id === e.id);
+        close();
+        window.plnrAlerts?.refresh?.(); window.plnrAccounts?.redraw?.(); window.plnrBanks?.render?.(); window.plnrCalc?.refresh?.();
+        window.plnrNotify?.show({ title: "Correction removed", body: `${rupees(x.amount)} is no longer counted in ${bankLbl || "your banks"}.`, tone: "good" });
+        return;
+      }
       const v = ev.target.closest("[data-view]");
       if (v) { const big = document.createElement("div"); big.className = "tx-big"; big.innerHTML = `<img src="${v.dataset.view}" alt="Payment screenshot">`; big.onclick = () => big.remove(); document.body.appendChild(big); return; }
       if (ev.target.closest("[data-edit]")) { close(); if (document.getElementById("bankPage")) history.back(); document.getElementById("ckOverlay")?.remove(); setTimeout(() => window.plnrEditTx?.(e.kind, e.id), 360); }
