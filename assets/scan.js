@@ -83,10 +83,12 @@
     if (!amt) {
       const i = lines.findIndex((l, j) => /^\d{2,7}$/.test(l.replace(/[,\s]/g, "")) && !/^(19|20)\d{2}$/.test(l.trim()) && j > 0
         && /^(to|from|paid to|received from)\b|successful|completed|received|paid\b|@/i.test(lines.slice(Math.max(0, j - 3), j).join(" ")));
-      if (i >= 0) { amt = lines[i].replace(/[\s]/g, ""); amtConf = "low"; }
+      // or the big number just above "Paid to …" / "Received from …"
+      const top = i >= 0 ? i : lines.findIndex((l, j) => /^\d{2,7}(\.\d{1,2})?$/.test(l.replace(/[,\s]/g, "")) && /^(paid to|sent to|received from|you paid|to|from)\b/i.test(lines.slice(j + 1, j + 3).join(" ")));
+      if (top >= 0) { amt = lines[top].replace(/[\s]/g, ""); amtConf = "low"; }
     }
-    // no ₹ seen and the number starts with 7 / 2: the reader may have turned "₹" into that digit ("₹650" → "7650")
-    if (amt && amtConf === "low" && /^[72]\d{2,}/.test(amt.replace(/,/g, ""))) {
+    // no ₹ seen and the number starts with 7 / 2 / 3: the reader may have turned "₹" into that digit ("₹650" → "7650")
+    if (amt && amtConf === "low" && /^[723]\d{2,}/.test(amt.replace(/,/g, ""))) {
       const alt = parseFloat(amt.replace(/,/g, "").slice(1));
       if (alt > 0) out.altAmount = alt;
     }
@@ -289,15 +291,95 @@
     for (const id of ids.filter(Boolean)) { try { await window.plnrShots.put(id, blob); } catch {} }
   }
 
+  /* ═════════════ Check before saving: photos (easier to misread), or when something important is missing ═════════════ */
+  function review(p, blob, why) {
+    return new Promise((resolve) => {
+      const A = window.plnrAccounts, accs = (A?.load?.() || []).filter((a) => a.status !== "frozen");
+      const found = p.bank || p.acct || p.app ? A?.accountFor?.(p) : null;
+      let kind = p.kind || "expense", acc = found && accs.some((a) => a.id === found.id) ? found.id : null, cat = null;
+      const url = blob ? URL.createObjectURL(blob) : "";
+      const digits = (a) => (a.acct ? " ••" + String(a.acct).slice(-4) : "");
+      document.getElementById("scReview")?.remove(); document.getElementById("scToast")?.remove();
+      const o = document.createElement("div");
+      o.id = "scReview"; o.className = "nm-overlay";
+      o.innerHTML = `<div class="nm-card al-card acc-sheet sc-review" role="dialog" aria-modal="true" aria-labelledby="scrTitle">
+        <div class="al-head"><h2 id="scrTitle" class="nm-title">Check and save</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+        <form class="acc-picks scr-form" autocomplete="off" novalidate>
+          <div class="scr-top">${url ? `<button type="button" class="scr-photo" data-photo aria-label="See the photo"><img src="${url}" alt=""></button>` : ""}
+            <div class="scr-main"><div class="scr-kind" role="radiogroup" aria-label="Paid or received"><button type="button" role="radio" data-kind="expense">I paid</button><button type="button" role="radio" data-kind="income">I received</button></div>
+            <label class="scr-amt"><span>₹</span><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" aria-label="Amount" placeholder="0" value="${p.amount || ""}"></label></div></div>
+          ${p.altAmount ? `<button type="button" class="scr-alt" data-alt>Is it ${rupees(p.altAmount)}? Tap to use that</button>` : ""}
+          <p class="acc-help">${esc(why)}</p>
+          <label class="scr-f"><span data-who></span><input name="party" maxlength="40" value="${esc(p.party || "")}" placeholder="Name or shop"></label>
+          ${accs.length ? `<div class="scr-f"><span data-bankq></span><div class="calc-banks scr-banks">${accs.map((a) => `<button type="button" data-acc="${esc(a.id)}">${window.plnrBanks?.logo?.(a.bank, "xs") || ""}<span>${esc(a.bank)}${esc(digits(a))}</span></button>`).join("")}<button type="button" data-acc="cash"><span>Cash / other</span></button></div></div><p class="scr-bal" data-bal aria-live="polite"></p>` : ""}
+          <div class="scr-two"><label class="scr-f"><span>Date</span><input name="date" type="date" max="${iso(new Date())}" value="${esc(p.date || iso(new Date()))}"></label>
+            <label class="scr-f"><span>Time</span><input name="time" type="time" value="${esc(p.time || "")}"></label></div>
+          <label class="scr-f"><span>Category</span><select name="cat"></select></label>
+          <label class="scr-f"><span>Note</span><input name="note" maxlength="60" value="${esc(p.note || "")}" placeholder="Optional"></label>
+          ${p.ref || p.vpa || p.app ? `<p class="scr-more">${[p.app && p.conf?.app !== "low" ? esc(p.app) : "", p.ref ? "Ref " + esc(p.ref) : "", p.vpa ? esc(p.vpa) : ""].filter(Boolean).join(" · ")}</p>` : ""}
+        </form>
+        <p class="scr-err" role="alert" hidden></p>
+        <div class="acc-actions"><button class="nm-save" type="button" data-save>Save</button></div></div>`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => o.classList.add("open"));
+      const form = o.querySelector("form"), F = form.elements;
+      const now = () => ({ ...p, kind, amount: Math.round((+F.amount.value || 0) * 100) / 100, date: F.date.value || iso(new Date()), time: F.time.value || "" });
+      const cats = () => {
+        const list = window.plnrCategories?.(kind) || [], sel = cat || guessCategory(kind, F.party.value.trim(), F.note.value) || (kind === "income" ? "One-time" : "Other");
+        F.cat.innerHTML = [...new Set([...list, sel])].map((c) => `<option${c === sel ? " selected" : ""}>${esc(c)}</option>`).join("");
+      };
+      const draw = () => {
+        o.querySelectorAll("[data-kind]").forEach((b) => { const on = b.dataset.kind === kind; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+        o.querySelector("[data-who]").textContent = kind === "income" ? "From" : "Paid to";
+        if (!accs.length) return;
+        o.querySelector("[data-bankq]").textContent = kind === "income" ? "Which bank did it come into?" : "Which bank was it paid from?";
+        o.querySelectorAll("[data-acc]").forEach((b) => { b.classList.toggle("on", b.dataset.acc === acc); b.setAttribute("aria-pressed", String(b.dataset.acc === acc)); });
+        const a = accs.find((x) => x.id === acc), bal = a && A.balanceOf(a), n = now(), el = o.querySelector("[data-bal]");
+        el.textContent = !a || !n.amount ? "" : findMatches(n).level === "exact" ? "This payment is already in plnr. Its missing details will be filled in."
+          : !bal.known ? `${a.bank} has no balance set, so only the entry is added.`
+          : tsOf(n) > (bal.since || 0) ? `${a.bank}: ${signed(bal.amount)} → ${signed(bal.amount + (kind === "income" ? n.amount : -n.amount))}`
+          : `${a.bank}'s balance is newer than this payment, so it stays ${signed(bal.amount)}.`;
+      };
+      const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => { o.remove(); if (url) URL.revokeObjectURL(url); }, 300); };
+      const fail = (msg, el) => { const e = o.querySelector(".scr-err"); e.textContent = msg; e.hidden = false; el?.focus?.(); };
+      form.addEventListener("input", (e) => { if (e.target === F.cat) cat = F.cat.value; else if (e.target === F.party || e.target === F.note) cats(); o.querySelector(".scr-err").hidden = true; draw(); });
+      form.addEventListener("submit", (e) => { e.preventDefault(); o.querySelector("[data-save]").click(); });
+      o.addEventListener("click", (e) => {
+        const t = e.target;
+        if (t === o || t.closest(".al-x")) { close(); resolve(null); return; }
+        const k = t.closest("[data-kind]"); if (k) { kind = k.dataset.kind; cat = null; cats(); draw(); return; }
+        const b = t.closest("[data-acc]"); if (b) { acc = b.dataset.acc; o.querySelector(".scr-err").hidden = true; draw(); return; }
+        if (t.closest("[data-alt]")) { F.amount.value = p.altAmount; t.closest("[data-alt]").remove(); draw(); return; }
+        if (t.closest("[data-photo]")) { const big = document.createElement("div"); big.className = "tx-big"; big.innerHTML = `<img src="${url}" alt="The photo">`; big.onclick = () => big.remove(); document.body.appendChild(big); return; }
+        if (!t.closest("[data-save]")) return;
+        const n = now();
+        if (!(n.amount > 0)) return fail("Type the amount.", F.amount);
+        if (n.date > iso(new Date())) return fail("The date can't be in the future.", F.date);
+        if (accs.length && !acc) return fail(kind === "income" ? "Choose the bank it came into." : "Choose the bank it was paid from.", o.querySelector("[data-acc]"));
+        n.party = F.party.value.trim(); n.note = F.note.value.trim(); n.category = F.cat.value;
+        const a = accs.find((x) => x.id === acc);
+        if (a) { n.bank = a.bank; n.acct = a.acct ? String(a.acct).slice(-4) : ""; }
+        else if (acc === "cash") { n.bank = ""; n.acct = ""; n.app = "Cash"; }
+        n.status = "success"; delete n.altAmount;
+        n.conf = { ...(p.conf || {}), amount: "high", kind: "high", date: "high", ...(n.time ? { time: "high" } : {}) };
+        close(); resolve(n);
+      });
+      cats(); draw();
+    });
+  }
+  const signed = (n) => (n < 0 ? "−" : "") + rupees(Math.abs(Math.round(n * 100) / 100));
+  /** "HDFC Bank balance: ₹550" for the result card. */
+  const balanceLine = (p) => { const a = window.plnrAccounts?.accountFor?.(p), b = a && window.plnrAccounts.balanceOf(a); return b?.known ? `${a.bank} balance: ${signed(b.amount)}` : ""; };
+
   /** The heart of it: one read screenshot → update, add, ask, or say why not. */
-  async function handle(text, blob) {
+  async function handle(text, blob, opts = {}) {
     // A calculator screenshot (your own money count): compare it with plnr instead of reading a payment
     const calc = window.plnrCalc?.check?.(text);
     if (calc) return calc;
-    const p = parse(text);
+    let p = parse(text), checked = false;
+    const check = async (why) => { const n = await review(p, blob, why); if (n) { p = n; checked = true; } return !!n; };
     if (!p.amount || !p.kind) {
-      card({ title: "Couldn't read this screenshot", body: "plnr. couldn't find an amount and whether it was paid or received. Try a clearer screenshot of the payment details.", tone: "warn" });
-      return { result: "unreadable", p };
+      if (!await check(p.amount ? "plnr couldn't tell if you paid or received this. Please check." : "plnr couldn't read the amount. Type it here, or close this and take a clearer photo.")) return { result: "cancelled", p };
     }
     if (p.status === "failed" || p.status === "pending") {
       card({ title: "This payment didn't go through", body: `${rupees(p.amount)} ${p.kind === "income" ? "from" : "to"} ${p.party || "someone"} shows as ${p.status}. Nothing was added.`, tone: "warn" });
@@ -306,6 +388,14 @@
     { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank;
       // the screenshot shows the app and your bank ("Google Pay" + "Canara Bank 7219"): remember it for that app's notifications
       if (a && (p.bank || p.acct) && p.app && p.app !== "Bank SMS") window.plnrAccounts.learnApp?.(p.app, a.id); }   // ••7219 is your Canara account, whatever the message says
+    const known = !checked && p.ref && p.conf.ref !== "low" && findMatches(p).level === "exact";
+    if (!checked && !known) {
+      const accs = window.plnrAccounts?.load?.() || [], noBank = accs.length && !window.plnrAccounts.accountFor(p);
+      if (opts.photo || noBank || p.conf.kind === "low") {
+        const why = noBank ? "plnr couldn't tell which of your banks this was. Pick it, then save." : "This is what plnr read. Fix anything that's wrong, then save.";
+        if (!await check(why)) return { result: "cancelled", p };
+      }
+    }
     // Self transfer only when both sides are you: the reader found no one else's name (only yours)
     const self = !!(p.party && window.plnrSelf?.isOwn?.(p.party));
     if (self && !window.plnrSelf.counted()) {
@@ -328,7 +418,7 @@
   }
 
   async function add(p, blob) {
-    const category = guessCategory(p.kind, p.party, p.note) || (p.kind === "income" ? "One-time" : "Other");
+    const category = p.category || guessCategory(p.kind, p.party, p.note) || (p.kind === "income" ? "One-time" : "Other");
     const n = window.plnrAddTx?.([{ kind: p.kind, amount: p.amount, date: p.date, desc: descFor(p), category, addCategory: true, info: infoFor(p) }]) || 0;
     if (!n) { card({ title: "Couldn't add it", body: "Please try again.", tone: "warn" }); return { result: "error", p }; }
     const id = (window.plnrLastAdded || [])[0];
@@ -338,7 +428,7 @@
     const bank = p.bank ? p.bank + (p.acct ? " ••" + p.acct : "") : "";
     toast({
       title: `Added ${rupees(p.amount)} ${p.kind === "income" ? "from" : "paid to"} ${p.party || (p.kind === "income" ? "someone" : "someone")}`,
-      lines: [[category, p.time ? fmtTime(p.time) : "", bank].filter(Boolean).join(" · "), p.note ? `“${p.note}”` : ""].filter(Boolean),
+      lines: [[category, p.time ? fmtTime(p.time) : "", bank].filter(Boolean).join(" · "), p.note ? `“${p.note}”` : "", balanceLine(p)].filter(Boolean),
       alertId: r.id, entry: { kind: p.kind, id },
     });
     window.plnrAccounts?.redraw?.(); window.plnrBanks?.render?.();
@@ -359,7 +449,7 @@
     if (p.party && (!nameNow || PLACEHOLDER.test(nameNow))) { next.desc = descFor({ ...p, bank: p.bank || A_bank(t.desc) }); changes.push(`${nameNow || "No name"} → ${p.party}`); }
     else if (!t.desc && p.party) { next.desc = descFor(p); changes.push(`+ ${p.party}`); }
     if (GENERIC.has(t.category || "") && t.category !== "Self transfer") {
-      const c = guessCategory(p.kind, p.party, p.note);
+      const c = p.category && !GENERIC.has(p.category) ? p.category : guessCategory(p.kind, p.party, p.note);
       if (c && c !== t.category) { next.category = c; changes.push(`${t.category || "No category"} → ${c}`); }
     }
     const label = { ref: "UPI ref", time: "time", party: "name", vpa: "UPI ID", phone: "phone", bank: "bank", acct: "account", app: "app", note: "note" };
@@ -473,9 +563,30 @@
     if (!el) { el = document.createElement("div"); el.id = "scBusy"; el.className = "sc-busy"; document.body.appendChild(el); }
     el.innerHTML = `<span class="sc-spin"></span>${esc(msg)}`;
   }
-  async function scanFile(file) {
+  /** A photo of a screen: even out the light, make it grey with strong contrast and dark text on white. */
+  async function cleanPhoto(file) {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const k = Math.min(2, 2200 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, h);
+    const s = document.createElement("canvas"); s.width = Math.max(1, w >> 5); s.height = Math.max(1, h >> 5);   // the light, without the text
+    const sx = s.getContext("2d"); sx.imageSmoothingQuality = "high"; sx.drawImage(c, 0, 0, s.width, s.height);
+    const l = document.createElement("canvas"); l.width = w; l.height = h;
+    const lx = l.getContext("2d", { willReadFrequently: true }); lx.imageSmoothingQuality = "high"; lx.drawImage(s, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h), a = d.data, b = lx.getImageData(0, 0, w, h).data;
+    for (let i = 0; i < a.length; i += 4) {
+      const g = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11, bg = b[i] * .3 + b[i + 1] * .59 + b[i + 2] * .11;
+      const v = 255 - Math.min(255, Math.max(0, (Math.abs(g - bg) - 10) * 3.2));   // text differs from what's around it, light or dark
+      a[i] = a[i + 1] = a[i + 2] = v;
+    }
+    x.putImageData(d, 0, 0); bmp.close?.();
+    return c;
+  }
+  const readScore = (t) => { const p = parse(t || ""); return (p.amount ? 3 : 0) + (p.conf.amount === "high" ? 2 : 0) + (p.kind ? 2 : 0) + (p.ref ? 2 : 0) + (p.party ? 1 : 0) + (p.bank ? 1 : 0); };
+
+  async function scanFile(file, opts = {}) {
     if (!file) return;
-    busy(true);
+    busy(true, opts.photo ? "Reading the photo…" : undefined);
     try {
       const blob = await window.plnrShots?.shrink?.(file).catch(() => file) || file;
       const T = await loadTesseract();
@@ -483,14 +594,46 @@
       // "Sparse text" suits app screens: big amount, scattered labels.
       const w = await T.createWorker("eng");
       await w.setParameters({ tessedit_pageseg_mode: "11" });
-      const { data } = await w.recognize(file);
+      let { data: { text } } = await w.recognize(file);
+      if ((opts.photo || !text.trim() || readScore(text) < 7) && !window.plnrCalc?.read?.(text)) {   // read a cleaned-up copy too, keep the better one
+        try { const t2 = (await w.recognize(await cleanPhoto(file))).data.text; if (readScore(t2) > readScore(text) || window.plnrCalc?.read?.(t2)) text = t2; } catch {}
+      }
       await w.terminate();
       busy(false);
-      return await handle(data.text || "", blob);
+      return await handle(text || "", blob, opts);
     } catch (e) {
       busy(false);
       card({ title: "Couldn't read the screenshot", body: /network/.test(String(e?.message)) ? "The reader needs the internet the first time. Your screenshot isn't uploaded." : "Try another screenshot.", tone: "warn" });
     }
+  }
+  const CAMERA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.200l1.200-1.800h6.200L16.300 6h1.200A2.500 2.500 0 0 1 20 8.500v8a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 16.500z"/><circle cx="12" cy="12.300" r="3.400"/></svg>',
+    GALLERY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.500" width="16" height="15" rx="2.500"/><circle cx="9" cy="9.500" r="1.500"/><path d="m4.500 17 4.500-4.500 3 3 3-3 4.500 4.500"/></svg>';
+  /** Camera or photos? */
+  function choose() {
+    document.getElementById("scChoose")?.remove();
+    const o = document.createElement("div");
+    o.id = "scChoose"; o.className = "nm-overlay";
+    o.innerHTML = `<div class="nm-card al-card sc-choose" role="dialog" aria-modal="true" aria-labelledby="sccTitle">
+      <div class="al-head"><h2 id="sccTitle" class="nm-title">Add from a picture</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+      <p class="acc-help">A payment, a bank message or your calculator. plnr reads it on this device.</p>
+      <div class="scc-two"><button type="button" data-cam>${CAMERA}<b>Take a photo</b><small>Paid from another phone? Photograph its screen.</small></button>
+      <button type="button" data-gal>${GALLERY}<b>Choose a photo</b><small>Screenshots or pictures already on this device.</small></button></div></div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
+    o.addEventListener("click", (e) => {
+      if (e.target === o || e.target.closest(".al-x")) close();
+      else if (e.target.closest("[data-cam]")) { close(); takePhoto(); }
+      else if (e.target.closest("[data-gal]")) { close(); pickImage(); }
+    });
+  }
+  function takePhoto() {
+    if (app?.takePhoto) { app.takePhoto(); return; }
+    if (app) { card({ title: "The camera needs the new plnr app", body: "Install the latest plnr app once. Until then, take the photo with your camera and use “Choose a photo”.", tone: "warn" }); return; }
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "image/*"; inp.setAttribute("capture", "environment");
+    inp.onchange = () => scanFile(inp.files?.[0], { photo: true });
+    inp.click();
   }
   function pickImage() {
     if (app?.scanImage) { app.scanImage(); return; }        // phone: its own picker + ML Kit
@@ -512,9 +655,9 @@
       for (const s of list) {
         const blob = s.thumb ? b64ToBlob(s.thumb) : null;
         // The phone's reader failed or found no text: try the in-app reader on the same picture.
-        if ((s.error || !String(s.text || "").trim()) && blob) { await scanFile(new File([blob], "shot.jpg", { type: "image/jpeg" })); continue; }
+        if ((s.error || !String(s.text || "").trim()) && blob) { await scanFile(new File([blob], "shot.jpg", { type: "image/jpeg" }), { photo: !!s.photo }); continue; }
         if (s.error) { card({ title: "Couldn't open the screenshot", body: "Try sharing it again from the Gallery or Photos app.", tone: "warn" }); continue; }
-        await handle(s.text || "", blob);
+        await handle(s.text || "", blob, { photo: !!s.photo });
       }
     } finally { taking = false; }
   }
@@ -590,7 +733,7 @@
       : { title: "Photo access not allowed", body: "Auto-check stays off. You can still share screenshots to plnr.", tone: "warn" });
   });
 
-  window.plnrScan = { parse, handle, findMatches, pick: pickImage, scanFile, takeShared };
+  window.plnrScan = { parse, handle, findMatches, pick: pickImage, choose, takePhoto, scanFile, cleanPhoto, takeShared };
   function init() { addButtons(); takeShared(); let n = 0; const t = setInterval(() => { if (addWatchRow() || ++n > 40) clearInterval(t); }, 300); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") takeShared(); });
