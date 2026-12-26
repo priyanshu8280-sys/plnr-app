@@ -294,12 +294,44 @@
     return round(f);
   }
 
+  const born = (d) => { const m = /^debt-([a-z0-9]{8})/.exec(d.id || ""); return m ? parseInt(m[1], 36) : 0; };   // when the entry was added
+  /** Lent / on-hold changes since the check. The calculator total is the truth: clearing an entry it already
+      covered changes nothing, unless that money came into a bank after the check (already in flowSince: not twice). */
+  function debtsSince(s) {
+    const at = +s.at || 0, A = window.plnrAccounts, day = new Date(at), p = (n) => String(n).padStart(2, "0");
+    const checkDay = `${day.getFullYear()}-${p(day.getMonth() + 1)}-${p(day.getDate())}`;
+    const all = (window.plnrDebts?.load?.() || []).filter((d) => d.kind !== "owe");
+    const sum = (l) => round(l.reduce((t, d) => t + (+d.amount || 0), 0));
+    const before = all.filter((d) => born(d) <= at), old = sum(before.filter((d) => !d.paid));
+    const cleared = before.filter((d) => d.paid && (d.paidAt || "") >= checkDay);
+    const then = s.debts != null ? +s.debts || 0 : round(old + sum(cleared));   // lent + cash at the check
+    const adj = +s.adj || 0, added = sum(all.filter((d) => born(d) > at && !d.paid));
+    const fresh = adj > 0 ? Math.max(0, added - adj) : added - adj;   // adj: gaps explained at the check, already in the total
+    let gone = round(then - old);
+    if (gone <= 0) return round(fresh - gone);
+    // of what was cleared, how much came back into a bank?
+    const list = A?.load?.() || [];
+    let al = []; try { al = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); } catch {}
+    const inn = al.filter((x) => { if (x.kind !== "income" || x.self || !(x.time > at)) return false; const a = A?.accountFor(x, list); return a && a.status !== "frozen"; });
+    const take = (amount, who) => {
+      const i = inn.findIndex((x) => Math.abs(+x.amount - amount) < 1);
+      if (i >= 0) return +inn.splice(i, 1)[0].amount;
+      const w = String(who || "").trim().toLowerCase().split(/\s+/)[0];
+      if (w.length < 3) return 0;
+      let got = 0;   // paid back in parts by the same person
+      for (let j = inn.length - 1; j >= 0; j--) if (String(inn[j].party || "").toLowerCase().split(/[^a-z0-9]+/).includes(w) && got + +inn[j].amount <= amount + 1) got += +inn.splice(j, 1)[0].amount;
+      return got;
+    };
+    let back = 0;
+    for (const d of cleared) { back += take(+d.amount || 0, d.who); gone -= +d.amount || 0; }
+    if (gone >= 1) back += take(round(gone), "");   // an entry deleted or lowered
+    return round(fresh - Math.min(back, then - old));
+  }
+
   /** Remaining = the calculator total, moved by the payments after the check and by changes in lent / cash. */
   function remaining() {
     const s = state(); if (!s || !isFinite(+s.total) || !+s.total) return null;
-    if (s.debts == null) return round(+s.total + (known().total - (+s.base || 0)));   // a check from before this rule
-    const k = known();
-    return round(+s.total + flowSince(+s.at || 0) + ((k.lent || 0) + (k.cash || 0) - +s.debts) - (+s.adj || 0));
+    return round(+s.total + flowSince(+s.at || 0) + debtsSince(s));
   }
 
   /* Income − Expenses and your real money (calculator / banks) should agree. When they don't, say by how much,
