@@ -99,7 +99,7 @@
     for (const i of [...tags.filter((t) => t.me).map((t) => t.i), ...(bare >= 0 ? [bare] : [])])
       for (let j = i; j < Math.min(lines.length, i + 4); j++) { if (j > i && !(tags.some((t) => t.at === j && t.i === i)) && (TO.test(lines[j]) || FROM.test(lines[j]) || /^(debited|credited|paid from|google|upi (ref|trans|txn))/i.test(lines[j]))) break; mySide.push(lines[j]); }
     const myVpas = [...mySide.join(" \n ").matchAll(/\b([A-Za-z0-9._-]{2,40}@[A-Za-z]{2,20})\b/g)].map((x) => x[1]);
-    if (gotIt && myVpas[0]) out.myVpa = myVpas[0].toLowerCase();
+    if ((gotIt || gaveIt) && myVpas[0]) out.myVpa = myVpas[0].toLowerCase();
     if (gotIt || gaveIt) out.byName = true;
     if (theirs) out.theirs = true;
     if (gotIt) set("kind", "income");
@@ -134,6 +134,13 @@
       // or the big number just above "Paid to …" / "Received from …"
       const top = i >= 0 ? i : lines.findIndex((l, j) => /^\d{2,7}(\.\d{1,2})?$/.test(l.replace(/[,\s]/g, "")) && /^(paid to|sent to|received from|you paid|to|from)\b/i.test(lines.slice(j + 1, j + 3).join(" ")));
       if (top >= 0) { amt = lines[top].replace(/[\s]/g, ""); amtConf = "low"; }
+    }
+    // …or a line by your name / UPI ID that is a number with a misread "₹" or tick stuck to it ("{500", "R500 v")
+    if (!amt) {
+      const at = [...tags.map((t) => t.at), ...(bare >= 0 ? [bare] : []), ...lines.map((l, i) => (/upi id|@/i.test(l) ? i : -1)).filter((i) => i >= 0)];
+      const cand = lines.map((l, i) => ({ i, m: /^(?:[^\d\s,]{1,2}\s?)?(\d{1,3}(?:,\d{2,3})+|\d{2,6})(\.\d{2})?\s?[^\d\s%:]{0,2}$/.exec(l) })).filter((x) => x.m && !/^(19|20)\d{2}$/.test(x.m[1]) && !/%|kb|mb|:|@|°|5g|4g/i.test(lines[x.i]))
+        .map((x) => ({ ...x, d: Math.min(99, ...at.map((j) => Math.abs(j - x.i))) })).filter((x) => x.d <= 3).sort((x, y) => x.d - y.d)[0];
+      if (cand) { amt = cand.m[1] + (cand.m[2] || ""); amtConf = "low"; out.gaps = true; }
     }
     // no ₹ seen and the number starts with 7 / 2 / 3: the reader may have turned "₹" into that digit ("₹650" → "7650")
     if (amt && amtConf === "low" && /^[723]\d{2,}/.test(amt.replace(/,/g, ""))) {
@@ -511,8 +518,22 @@
     const calc = window.plnrCalc?.check?.(text);
     if (calc) return calc;
     let p = parse(text), checked = false;
+    // the phone's reader can miss the big amount: read the picture once more with the other reader
+    if ((!p.amount || p.gaps) && blob && !opts.read) {
+      try {
+        const two = await readPicture(blob, { photo: true }), q = parse(two.text);
+        if (q.amount) {
+          const agree = p.amount === q.amount || p.amount === q.altAmount;
+          if (!p.amount || !q.gaps) { delete p.altAmount; delete p.gaps; for (const k of ["amount", "altAmount", "gaps"]) if (q[k]) p[k] = q[k]; p.conf.amount = q.conf.amount; }
+          if (agree) { if (p.amount !== q.amount || q.altAmount) two.amount ||= q.altAmount; else { p.conf.amount = "high"; delete p.gaps; } }
+          if (two.amount && p.altAmount === two.amount) { p.amount = two.amount; p.conf.amount = "high"; delete p.altAmount; }
+          for (const k of ["ref", "date", "time", "party", "bank", "acct", "myVpa"]) if (q[k] && (!p[k] || (k === "date" && p.conf.date === "low")) && !(p.theirs && /party|bank|acct/.test(k))) { p[k] = q[k]; p.conf[k] = q.conf[k]; }
+          if (!p.kind && q.kind) { p.kind = q.kind; p.conf.kind = q.conf.kind; p.byName = q.byName; p.theirs = q.theirs; }
+        }
+      } catch {} finally { busy(false); }
+    }
     if (opts.amount && p.altAmount === opts.amount) { p.amount = opts.amount; p.conf.amount = "high"; delete p.altAmount; }
-    const check = async (why) => { const n = await review(p, blob, why); if (n) { p = n; checked = true; } return !!n; };
+    const check = async (why) => { const n = await review(p, blob, why); if (n) { p = n; checked = true; delete p.guessed; } return !!n; };
     if (!p.amount || !p.kind) {
       if (!await check(p.amount ? "plnr couldn't tell if you paid or received this. Please check." : "plnr couldn't read the amount. Type it here, or close this and take a clearer photo.")) return { result: "cancelled", p };
     }
@@ -526,7 +547,9 @@
       const mine = (window.plnrAccounts?.load?.() || []).find((a) => a.acct && window.plnrAccounts.bankKey(a.bank) === window.plnrAccounts.bankKey(p.otherBank.bank) && String(a.acct).endsWith(p.otherBank.acct));
       if (mine && p.kind === "income") fromMine = true; else if (mine && !p.bank) { p.bank = mine.bank; p.acct = p.otherBank.acct; }
     }
-    { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank;
+    const learn = () => { if (!p.myVpa || p.guessed) return; const a = window.plnrAccounts?.accountFor?.(p); if (a && (p.bank || p.acct)) window.plnrAccounts.learnVpa?.(p.myVpa, a.id, p.kind !== "income"); };
+    { const a = window.plnrAccounts?.accountFor?.(p); if (a && !p.bank && !p.acct) p.guessed = true;   // not on the picture: worked out from your UPI ID or app
+      if (a?.bank && p.bank !== a.bank) p.bank = a.bank;
       if (a?.acct && !p.acct) p.acct = String(a.acct).slice(-4);
       // the screenshot shows the app and your bank ("Google Pay" + "Canara Bank 7219"): remember it for that app's notifications
       if (a && (p.bank || p.acct) && p.app && p.app !== "Bank SMS") window.plnrAccounts.learnApp?.(p.app, a.id); }   // ••7219 is your Canara account, whatever the message says
@@ -552,7 +575,7 @@
       return { result: "duplicate", p };
     }
     // remember which bank your UPI ID pays into
-    if (p.kind === "income" && p.myVpa) { const a = window.plnrAccounts?.accountFor?.(p); if (a && (p.bank || p.acct)) window.plnrAccounts.learnVpa?.(p.myVpa, a.id); }
+    learn();
     if (self && !window.plnrSelf.counted()) {
       const old = p.ref && alertsLoad().find((a) => a.self && refCompare(a.ref, p.ref) === "same" && a.kind === p.kind);
       if (old) {
@@ -587,7 +610,7 @@
         return { result: "duplicate", p, id: now.id };
       }
       const say = await duplicate(t, p, { sure, blob });
-      if (say === "add") { if (!hasBank() && !await check(askBank())) return { result: "cancelled", p }; return add(p, blob); }
+      if (say === "add") { if (!hasBank() && !await check(askBank())) return { result: "cancelled", p }; learn(); return add(p, blob); }
       if (say === "same") await update(t, p, blob, m.alert, true);
       return { result: "duplicate", p, id: t.id };
     }
@@ -606,8 +629,15 @@
     const bank = p.bank ? p.bank + (p.acct ? " ••" + p.acct : "") : "";
     toast({
       title: `Added ${rupees(p.amount)} ${p.kind === "income" ? "from" : "paid to"} ${p.party || (p.kind === "income" ? "someone" : "someone")}`,
-      lines: [[category, p.time ? fmtTime(p.time) : "", bank].filter(Boolean).join(" · "), p.note ? `“${p.note}”` : "", balanceLine(p)].filter(Boolean),
+      lines: [[category, p.time ? fmtTime(p.time) : "", bank].filter(Boolean).join(" · "), p.guessed && p.myVpa ? `${p.bank} found from your UPI ID ${p.myVpa}` : "", p.note ? `“${p.note}”` : "", balanceLine(p)].filter(Boolean),
       alertId: r.id, entry: { kind: p.kind, id },
+      change: p.guessed ? async () => {
+        const n = await review({ ...p, guessed: false }, blob, "Pick the right bank. plnr will remember it for this UPI ID.");
+        if (!n || undoStack[undoStack.length - 1]?.id !== id) return;
+        undo(true); delete n.guessed;
+        const a = window.plnrAccounts.accountFor(n); if (a && n.bank && p.myVpa) window.plnrAccounts.learnVpa?.(p.myVpa, a.id);
+        await add(n, blob);
+      } : null,
     });
     window.plnrAccounts?.redraw?.(); window.plnrBanks?.render?.();
     return { result: "added", p, id };
@@ -664,7 +694,7 @@
     return { result: changes.length ? "updated" : "same", p, changes, id: t.id };
   }
 
-  function undo() {
+  function undo(quiet) {
     const u = undoStack.pop();
     if (!u) return;
     if (u.type === "add") { window.plnrRemoveTx?.((x) => x.id === u.id); restoreAlert(u.r); }
@@ -674,7 +704,7 @@
     // an update also kept its alert step; undo that too
     if (u.type === "update" && undoStack.length && undoStack[undoStack.length - 1]?.type === "alert") restoreAlert(undoStack.pop().r);
     window.plnrBanks?.render?.();
-    card({ title: "Undone", body: "plnr. is back to how it was.", tone: "info" });
+    if (quiet !== true) card({ title: "Undone", body: "plnr. is back to how it was.", tone: "info" });
   }
   window.plnrScanUndo = undo;
 
@@ -704,13 +734,13 @@
   const fmtTime = (t) => { const [h, m] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${pad(m)} ${h < 12 ? "am" : "pm"}`; };
 
   /* Result card with Undo / View / Edit. */
-  function toast({ title, lines = [], alertId, entry }) {
+  function toast({ title, lines = [], alertId, entry, change }) {
     document.getElementById("scToast")?.remove();
     const el = document.createElement("div");
     el.id = "scToast"; el.className = "sc-toast"; el.setAttribute("role", "status");
     el.innerHTML = `<div class="sc-t-head"><span class="sc-t-ico">📷</span><b>${esc(title)}</b><button type="button" class="sc-t-x" aria-label="Close">✕</button></div>
       ${lines.length ? `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
-      <div class="sc-t-acts"><button type="button" data-undo>Undo</button>${alertId && window.plnrBanks ? `<button type="button" data-view>View</button>` : ""}${entry?.id && window.plnrEditTx ? `<button type="button" data-edit>Edit</button>` : ""}</div>`;
+      <div class="sc-t-acts"><button type="button" data-undo>Undo</button>${change ? `<button type="button" data-change>Change bank</button>` : ""}${alertId && window.plnrBanks ? `<button type="button" data-view>View</button>` : ""}${entry?.id && window.plnrEditTx ? `<button type="button" data-edit>Edit</button>` : ""}</div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add("on"));
     window.plnrBuzz?.(14);
@@ -720,6 +750,7 @@
     el.addEventListener("click", (e) => {
       if (e.target.closest(".sc-t-x")) return close();
       if (e.target.closest("[data-undo]")) { close(); undo(); return; }
+      if (e.target.closest("[data-change]")) { close(); change(); return; }
       if (e.target.closest("[data-view]")) { close(); window.plnrBanks.openTx(alertId); return; }
       if (e.target.closest("[data-edit]")) { close(); window.plnrEditTx(entry.kind, entry.id); }
     });
@@ -763,27 +794,35 @@
   }
   const readScore = (t) => { const p = parse(t || ""); return (p.amount ? 3 : 0) + (p.conf.amount === "high" ? 2 : 0) + (p.kind ? 2 : 0) + (p.ref ? 2 : 0) + (p.conf.date === "high" ? 1 : 0) + (p.myVpa ? 1 : 0) + (p.party ? 1 : 0) + (p.bank ? 1 : 0); };
 
+  /** Read the text of a picture on this device → {text, amount: settled by two readings}. */
+  async function readPicture(file, opts = {}) {
+    const T = await loadTesseract();
+    busy(true, "Reading the picture… (first time takes a moment)");
+    // "Sparse text" suits app screens: big amount, scattered labels.
+    const w = await T.createWorker("eng");
+    let amount;
+    try {
+      await w.setParameters({ tessedit_pageseg_mode: "11" });
+      let { data: { text } } = await w.recognize(file);
+      if ((opts.photo || !text.trim() || readScore(text) < 7) && !window.plnrCalc?.read?.(text)) {   // read a cleaned-up copy too, keep the better one
+        try {
+          const t2 = (await w.recognize(await cleanPhoto(file))).data.text, a1 = parse(text), a2 = parse(t2);
+          if (readScore(t2) > readScore(text) || window.plnrCalc?.read?.(t2)) text = t2;
+          // both readings agree on an amount, one of them with a clear "₹": that settles it
+          for (const [x, y] of [[a1, a2], [a2, a1]]) if (x.conf.amount === "high" && x.amount === y.altAmount) amount = x.amount;
+        } catch {}
+      }
+      return { text: text || "", amount };
+    } finally { await w.terminate(); }
+  }
   async function scanFile(file, opts = {}) {
     if (!file) return;
     busy(true, opts.photo ? "Reading the photo…" : undefined);
     try {
       const blob = await window.plnrShots?.shrink?.(file).catch(() => file) || file;
-      const T = await loadTesseract();
-      busy(true, "Reading the screenshot… (first time takes a moment)");
-      // "Sparse text" suits app screens: big amount, scattered labels.
-      const w = await T.createWorker("eng");
-      await w.setParameters({ tessedit_pageseg_mode: "11" });
-      let { data: { text } } = await w.recognize(file);
-      if ((opts.photo || !text.trim() || readScore(text) < 7) && !window.plnrCalc?.read?.(text)) {   // read a cleaned-up copy too, keep the better one
-        try { const t2 = (await w.recognize(await cleanPhoto(file))).data.text; const a1 = parse(text), a2 = parse(t2);
-          if (readScore(t2) > readScore(text) || window.plnrCalc?.read?.(t2)) text = t2;
-          // both readings agree on an amount, one of them with a clear "₹": that settles it
-          for (const [x, y] of [[a1, a2], [a2, a1]]) if (x.conf.amount === "high" && x.amount === y.altAmount) opts = { ...opts, amount: x.amount };
-        } catch {}
-      }
-      await w.terminate();
+      const got = await readPicture(file, opts);
       busy(false);
-      return await handle(text || "", blob, opts);
+      return await handle(got.text || "", blob, { ...opts, amount: got.amount, read: true });
     } catch (e) {
       busy(false);
       card({ title: "Couldn't read the screenshot", body: /network/.test(String(e?.message)) ? "The reader needs the internet the first time. Your screenshot isn't uploaded." : "Try another screenshot.", tone: "warn" });

@@ -32,9 +32,22 @@
     const [x, h] = String(a).toLowerCase().split("@"), [y, g] = String(b).toLowerCase().split("@");
     return !!h && h === g && Math.min(x.length, y.length) >= 3 && (x.endsWith(y) || y.endsWith(x));
   }
-  function learnVpa(vpa, id) {
+  // The end of a UPI ID says who made it: a bank's own app, or a payment app you use with one of your banks
+  const BANK_HANDLE = { cnrb: "Canara Bank", pnb: "PNB", kotak: "Kotak Bank", hdfcbank: "HDFC Bank", axisbank: "Axis Bank", idfcbank: "IDFC FIRST Bank", idfcfirst: "IDFC FIRST Bank", sbi: "SBI", icici: "ICICI Bank", yesbank: "YES Bank" };
+  const APP_HANDLE = [[/^ok(sbi|icici|axis|hdfcbank)$/, "Google Pay"], [/^(ybl|ibl|axl)$/, "PhonePe"], [/^(paytm|pt(yes|axis|hdfc|sbi))$/, "Paytm"], [/^naviaxis$/, "Navi"], [/^wa(axis|hdfcbank|icici|sbi)$/, "WhatsApp Pay"], [/^(apl|yapl|rapl)$/, "Amazon Pay"]];
+  function byHandle(vpa, list) {
+    const h = String(vpa).toLowerCase().split("@")[1] || "", one = (l) => (l.length === 1 ? l[0] : null);
+    if (BANK_HANDLE[h]) return one(list.filter((a) => bankKey(a.bank) === bankKey(BANK_HANDLE[h])));
+    const app = (APP_HANDLE.find(([re]) => re.test(h)) || [])[1];
+    if (!app) return null;
+    const via = list.filter((a) => [].concat(a.via || []).includes(app));   // what you chose in "Payment apps"
+    return via.length ? one(via) : one(list.filter((a) => (a.apps || []).includes(app)));
+  }
+  /** weak: seen while paying; it never replaces a bank already known for that UPI ID. */
+  function learnVpa(vpa, id, weak) {
     const list = load(), t = list.find((a) => a.id === id);
     if (!t || !vpa || (t.vpas || []).includes(vpa)) return;
+    if (weak && list.some((a) => (a.vpas || []).some((v) => sameVpa(v, vpa)))) return;
     for (const a of list) if (a !== t && a.vpas) a.vpas = a.vpas.filter((v) => !sameVpa(v, vpa));
     t.vpas = [...(t.vpas || []), vpa].slice(-12);
     save(list);
@@ -50,7 +63,7 @@
       if (byDigits.length > 1) { const sb = byDigits.find((a) => bankKey(a.bank) === k); if (sb) return sb; }
     }
     // Paid to your UPI ID and no bank shown: the bank that ID pays into (learnt from an earlier payment)
-    if (!k && !dd && p.myVpa) { const hit = list.find((a) => (a.vpas || []).some((v) => sameVpa(v, p.myVpa))); if (hit) return hit; }
+    if (!k && !dd && p.myVpa) { const hit = list.find((a) => (a.vpas || []).some((v) => sameVpa(v, p.myVpa))) || byHandle(p.myVpa, list); if (hit) return hit; }
     // No bank in the message (a Google Pay notification): the bank this app was last seen paying from
     if (!k && !dd && p.app && p.app !== "Bank SMS") {
       const byApp = list.filter((a) => (a.apps || []).includes(p.app));
