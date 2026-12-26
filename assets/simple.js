@@ -70,6 +70,32 @@
     return out.slice(0, 2);
   }
 
+  /** With banks added: safe and unsafe money, and how your money adds up (calculator check). Shows only; saves nothing. */
+  function moneyCard() {
+    const A = window.plnrAccounts, k = window.plnrCalc?.known?.(), now = window.plnrMoneyNow?.();
+    if (!A?.load().length || !k || !now || root.classList.contains("no-accounts")) return "";
+    const t = A.totals(), I = window.plnrIcons || {}, calc = now.from === "calc", s = calc ? window.plnrCalc.state() : null;
+    const money = (n) => (n < 0 ? "−" : "") + rupees(Math.abs(n));
+    const gap = Math.round((now.total - k.total) * 100) / 100, shut = localStorage.getItem("plnr-calc-shut") === "1";
+    const line = (name, v) => `<div><span>${name}</span><b>${v}</b></div>`;
+    return `<div class="card sm-money">
+      <div class="sm-tiles">
+        <button type="button" class="sm-tile safe" data-money="safe"><span>${I.SHIELD_OK || ""}Safe money</span><b>${money(t.safe)}</b></button>
+        <button type="button" class="sm-tile risk" data-money="risk"><span>${I.SHIELD_RISK || ""}Unsafe money</span><b>${money(t.risk)}</b></button>
+      </div>
+      <button type="button" class="sm-calc" data-go="calc" aria-expanded="${!shut}"><span>${calc ? "Calculator" : "Your money"}${s?.at ? `<small>checked ${esc(dayName(iso(new Date(s.at))).toLowerCase())}</small>` : ""}</span><b>${money(now.total)}<i aria-hidden="true">${shut ? "⌄" : "⌃"}</i></b></button>
+      ${shut ? "" : `<div class="sm-sum">
+        ${line("All banks", money(k.banks))}
+        ${k.lent ? line("Lent out", "+" + rupees(k.lent)) : ""}
+        ${k.cash ? line("Cash / on hold", "+" + rupees(k.cash)) : ""}
+        ${calc && Math.abs(gap) >= 1 ? line(gap < 0 ? "Less on your calculator" : "More on your calculator", (gap < 0 ? "−" : "+") + rupees(Math.abs(gap))) : ""}
+        <div class="eq"><span>Your money</span><b>${money(now.total)}</b></div>
+        ${k.owe ? `<p>You also owe ${rupees(k.owe)}. It isn't taken off here.</p>` : ""}
+        <div class="sm-links"><button type="button" data-go="check">Check with calculator</button>${k.lent || k.cash || k.owe ? `<button type="button" data-go="debts">Lent, cash and owed</button>` : ""}</div>
+      </div>`}
+    </div>`;
+  }
+
   function render() {
     const hero = $("hero");
     if (!hero) return false;
@@ -94,6 +120,7 @@
         <button type="button" class="sm-act in" data-go="in"><span aria-hidden="true">+</span>I got money</button>
       </div>
       ${needs().map(([go, text]) => `<button type="button" class="sm-need" data-go="${go}"><span>${esc(text)}</span><i aria-hidden="true">›</i></button>`).join("")}
+      ${thisMonth ? moneyCard() : ""}
       <div class="card sm-list">
         <div class="sm-head"><h2>${thisMonth ? "This month" : MONTHS[+ym.slice(5) - 1]}</h2>${list.length ? `<span>In <b>${esc($("sumIncome")?.textContent || "₹0")}</b> · Out <b>${esc($("sumExpenses")?.textContent || "₹0")}</b></span>` : ""}</div>
         ${show.map((t) => `<button type="button" class="sm-row ${t.kind === "income" ? "in" : ""}" data-kind="${t.kind}" data-id="${esc(t.id)}"${t.fixed ? " data-fixed" : ""}>
@@ -124,6 +151,9 @@
     else if (go === "ask") window.plnrAsk?.open();
     else if (go === "tasks") document.querySelector('.tab-item[data-view="tasks"]')?.click();
     else if (go === "due") openDetails(true);
+    else if (go === "calc") { localStorage.setItem("plnr-calc-shut", localStorage.getItem("plnr-calc-shut") === "1" ? "0" : "1"); render(); }
+    else if (go === "check") window.plnrCalc?.ask("", window.plnrMoneyNow?.().total ?? 0);
+    else if (go === "debts") window.plnrDebts?.open();
     else if (go === "all") { all = !all; render(); }
     else if (go === "more") openDetails(!root.classList.contains("simple-open"));
   }
@@ -211,6 +241,9 @@
     const o = new MutationObserver(soon);
     for (const id of ["incomeList", "expenseList", "sumIncome", "sumExpenses", "incBdTitle"]) if ($(id)) o.observe($(id), { childList: true, characterData: true, subtree: true });
     document.addEventListener("visibilitychange", soon);
+    // Bank balances, payments, debts and the calculator check change this screen as well
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { set.call(this, k, v); if (this === localStorage && /^plnr-(accounts|alerts|debts|calc|tasks)-v1$/.test(k)) setTimeout(soon, 120); };
     const td = new MutationObserver(soon);
     let tries = 0;
     const wait = setInterval(() => {

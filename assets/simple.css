@@ -42,6 +42,27 @@ html[data-theme="dark"] .sm-row.in .sm-amt{color:#4ade80}
 .sm-empty{margin:0;padding:22px 0 24px;text-align:center;line-height:1.6;font-size:.9rem;color:var(--text-2)}
 .sm-more{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:0;background:none;color:var(--text-2)!important;font-size:.86rem!important}
 
+/* Safe / unsafe money and the calculator sum (only with banks added) */
+html.simple #hero .debt-line{display:none!important}
+#simpleHome .sm-money{margin:0;padding:12px}
+.sm-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sm-tile{display:grid;gap:4px;min-width:0;min-height:64px;padding:11px 12px;border-radius:14px;border:1px solid var(--border);background:color-mix(in srgb,#22c55e 9%,transparent);text-align:left}
+.sm-tile.risk{background:color-mix(in srgb,#f59e0b 11%,transparent)}
+.sm-tile span{display:flex;align-items:center;font-size:.74rem;color:var(--text-2)}
+.sm-tile b{font-size:1.12rem;font-weight:600;overflow-wrap:anywhere}
+.sm-calc{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:50px;margin-top:4px;padding:8px 4px;border:0;background:none;text-align:left;font-size:.9rem!important}
+.sm-calc small{display:block;margin-top:1px;font-size:.72rem;color:var(--text-3)}
+.sm-calc b{font-weight:600}
+.sm-calc i{margin-left:8px;font-style:normal;color:var(--text-3)}
+.sm-sum{padding:0 4px 2px;font-size:.82rem;color:var(--text-2)}
+.sm-sum>div:not(.sm-links){display:flex;justify-content:space-between;gap:12px;padding:6px 0}
+.sm-sum b{flex:none;font-weight:500;color:var(--text)}
+.sm-sum .eq{border-top:1px solid var(--border);color:var(--text);font-weight:600}
+.sm-sum .eq b{font-weight:600}
+.sm-sum p{margin:2px 0 4px;font-size:.74rem;color:var(--text-3)}
+.sm-links{display:flex;flex-wrap:wrap;gap:0 18px}
+.sm-links button{min-height:44px;padding:0;border:0;background:none;color:var(--accent)!important;font-size:.8rem!important}
+
 /* Add sheet */
 .sm-sheetmore{display:none}
 html.simple #sheet:not(.sm-full) :is(#dateField,#fixedToggleWrap,.field:has(#fDesc)){display:none!important}
