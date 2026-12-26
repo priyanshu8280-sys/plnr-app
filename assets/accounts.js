@@ -27,6 +27,18 @@
   const label = (a) => `${a.bank}${a.acct ? " ••" + last(a.acct) : ""}`;
 
   /** The account a payment belongs to (same bank; same last digits when both are known). */
+  /** "sidhharth8512-4@oksbi" and the hidden form "••••12-4@oksbi" are the same UPI ID. */
+  function sameVpa(a, b) {
+    const [x, h] = String(a).toLowerCase().split("@"), [y, g] = String(b).toLowerCase().split("@");
+    return !!h && h === g && Math.min(x.length, y.length) >= 3 && (x.endsWith(y) || y.endsWith(x));
+  }
+  function learnVpa(vpa, id) {
+    const list = load(), t = list.find((a) => a.id === id);
+    if (!t || !vpa || (t.vpas || []).includes(vpa)) return;
+    for (const a of list) if (a !== t && a.vpas) a.vpas = a.vpas.filter((v) => !sameVpa(v, vpa));
+    t.vpas = [...(t.vpas || []), vpa].slice(-12);
+    save(list);
+  }
   function accountFor(p, list = load()) {
     const k = bankKey(p.bank);
     // The last digits of the account win over the bank name in the message: banks and UPI apps sometimes
@@ -37,6 +49,8 @@
       if (byDigits.length === 1) return byDigits[0];
       if (byDigits.length > 1) { const sb = byDigits.find((a) => bankKey(a.bank) === k); if (sb) return sb; }
     }
+    // Paid to your UPI ID and no bank shown: the bank that ID pays into (learnt from an earlier payment)
+    if (!k && !dd && p.myVpa) { const hit = list.find((a) => (a.vpas || []).some((v) => sameVpa(v, p.myVpa))); if (hit) return hit; }
     // No bank in the message (a Google Pay notification): the bank this app was last seen paying from
     if (!k && !dd && p.app && p.app !== "Bank SMS") {
       const byApp = list.filter((a) => (a.apps || []).includes(p.app));
@@ -474,7 +488,7 @@
     show();
   }
 
-  window.plnrAccounts = { load, open, close, removeAccount, relabelAlerts, learnApp, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
+  window.plnrAccounts = { load, open, close, removeAccount, relabelAlerts, learnApp, learnVpa, balanceOf, accountFor, totals, afterPayment, bankKey, redraw };
   window.plnrAsk = { queue: queueAsk, open: openAsk, list: askList };
 
   function init() {

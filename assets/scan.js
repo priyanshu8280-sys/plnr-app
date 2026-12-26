@@ -44,9 +44,14 @@
     const text = String(raw || "").replace(/\r/g, "");
     // OCR often reads ₹ as "%", "Z", "&", "¥", "€" or "£" right before a number
     const norm = text
+      // the green tick next to the amount, read as "©" or "&"
+      .replace(/^([^\w\s]?\s?\d[\d,]*(?:\.\d{1,2})?)[ \t]*[©®&@°✓✔•]{1,2}[ \t]*$/gm, "$1")
+      .replace(/^\?\s?(?=\d[\d,]*(\.\d{1,2})?\s*$)/gm, "₹")
       // a line that is only "F650", "X 1,200", "T250": the big amount, with ₹ read as a letter
       .replace(/^[FfXxTt%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\s*$)/gm, "₹")
-      .replace(/(^|\s)[%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\b)/gm, "$1₹").replace(/\bRs\.?\s?/gi, "₹").replace(/\bINR\s?/gi, "₹");
+      .replace(/(^|\s)[%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\b)/gm, "$1₹").replace(/\bRs\.?\s?/gi, "₹").replace(/\bINR\s?/gi, "₹")
+      // a UPI ID broken over two lines ("name8512" / "-4@oksbi")
+      .replace(/^([\w.-]{4,})[ \t]*\n\s*(?:[^\n]{1,2}\n\s*)?([-._\d][\w.-]{0,12}@[a-z]{2,20})\b/gim, "$1$2");
     const lines = norm.split("\n").map((l) => l.trim()).filter(Boolean);
     const flat = lines.join(" \n ");
     const out = { conf: {} };
@@ -62,10 +67,45 @@
     // kind
     const exp = /\b(paid to|sent to|you paid|payment to|transferred to|debited|money sent|paid successfully|pay again|fund transfer|beneficiary|amount paid|payment done|transfer to|you sent|paid ₹|sent ₹|paying)\b/i,
       inc = /\b(received from|paid you|sent you|credited|money received|has sent you|received|amount received|you received|added to your)\b/i;
-    const sideName = (re) => { const i = lines.findIndex((l) => re.test(l)); if (i < 0) return ""; const r = lines[i].replace(re, "").trim(); return r || lines[i + 1] || ""; };
-    const toMe = own(sideName(/^to\b[:\s]*/i)), fromMe = own(sideName(/^from\b[:\s]*/i));
-    if (toMe && !fromMe) set("kind", "income");
-    else if (fromMe && !toMe) set("kind", "expense");
+    // Who is on each side. Your name on the "to" side: you received it. On the "from" side: you paid.
+    const TO = /^(paid successfully to|paid to|sent to|you paid|payment to|transferred to|transfer to|money sent to|beneficiary(?: name)?|to)\b[:\s]*/i,
+      FROM = /^(received from|money received from|paid by|sent by|from)\b[:\s]*/i;
+    const isThing = (l) => APPS.some(([re]) => re.test(l)) || BANKS.some(([re]) => re.test(l));
+    const isAmt = (l) => /^₹\s?\d|^\d{1,3}(,\d{2,3})+(\.\d{1,2})?$|^\d{2,6}(\.\d{1,2})?$/.test(l.trim());
+    const amtAt = lines.map((l, i) => (isAmt(l) ? i : -1)).filter((i) => i >= 0);
+    const toAmt = (i) => Math.min(99, ...amtAt.map((j) => Math.abs(j - i)));
+    const tags = [];
+    lines.forEach((l, i) => {
+      const to = TO.test(l), from = !to && FROM.test(l);
+      if (!to && !from) return;
+      let rest = l.replace(to ? TO : FROM, ""), at = i;
+      if (!rest.trim()) { rest = lines[i + 1] || ""; at = i + 1; }
+      rest = rest.replace(/\(.*$/, "").trim();
+      const me = own(cleanName(rest)) || (/@/.test(rest) && own(rest)), name = me || isThing(rest) ? "" : cleanName(rest);
+      if (me || name) tags.push({ i, at, to, me, name });
+    });
+    const has = (to, me) => tags.find((t) => t.to === to && t.me === me);
+    const toMe = !!has(true, true), fromMe = !!has(false, true), fromOther = has(false, false), toOther = has(true, false);
+    // PhonePe and Paytm show the sender only your name, by the amount or above your UPI ID, with no "to"
+    const bare = toMe || fromMe || toOther ? -1 : lines.findIndex((l, i) => !tags.some((t) => t.at === i) && !/@/.test(l) && own(cleanName(l)) && l.split(/\s+/).length <= 4
+      && (toAmt(i) <= 4 || /@/.test(lines.slice(i + 1, i + 3).join(" "))));
+    const gotIt = (toMe || bare >= 0) && !fromMe, gaveIt = fromMe && !toMe;
+    // Whose phone is it? On the other person's screen, the app and the bank shown can be theirs.
+    const head = tags.filter((t) => toAmt(t.at) <= 3).sort((x, y) => toAmt(x.at) - toAmt(y.at) || x.i - y.i)[0];
+    const theirs = gotIt ? (head || tags[0] ? (head || tags[0]).to : true) && !/\b(you received|money received|received from|credited to)\b/i.test(flat)
+      : gaveIt ? !!(head && head.me && !head.to && !toOther) : false;
+    // the lines under your own name, up to the next label
+    const mySide = [];
+    for (const i of [...tags.filter((t) => t.me).map((t) => t.i), ...(bare >= 0 ? [bare] : [])])
+      for (let j = i; j < Math.min(lines.length, i + 4); j++) { if (j > i && !(tags.some((t) => t.at === j && t.i === i)) && (TO.test(lines[j]) || FROM.test(lines[j]) || /^(debited|credited|paid from|google|upi (ref|trans|txn))/i.test(lines[j]))) break; mySide.push(lines[j]); }
+    const myVpas = [...mySide.join(" \n ").matchAll(/\b([A-Za-z0-9._-]{2,40}@[A-Za-z]{2,20})\b/g)].map((x) => x[1]);
+    if (gotIt && myVpas[0]) out.myVpa = myVpas[0].toLowerCase();
+    if (gotIt || gaveIt) out.byName = true;
+    if (theirs) out.theirs = true;
+    if (gotIt) set("kind", "income");
+    else if (gaveIt) set("kind", "expense");
+    // two names and neither is yours: ask
+    else if (fromOther && toOther && !toMe) set("kind", "expense", "low");
     else if (exp.test(flat) && !/\b(paid you|sent you|received from|credited to your)\b/i.test(flat)) set("kind", "expense");
     else if (inc.test(flat)) set("kind", "income");
     else { const first = lines.find((l) => /^(to|from)\b/i.test(l)); if (first) set("kind", /^to/i.test(first) ? "expense" : "income", "low"); }
@@ -74,7 +114,15 @@
     let amt = null, amtConf = "high";
     const PROMO = /=|get up to|up to|cashback|reward|coins?|scratch|offer|earn|win\b|points/i;
     const real = lines.filter((l) => !PROMO.test(l));
-    for (const l of real) { const m = /^₹([\d,]+(?:\.\d{1,2})?)[^\d]{0,3}$/.exec(l.replace(/\s/g, "")); if (m) { amt = m[1]; break; } }
+    {   // several "₹" lines (another screen behind it): the one shown twice, or next to a name or the status
+      const found = [];
+      lines.forEach((l, i) => {
+        if (PROMO.test(l)) return;
+        const m = /^₹([\d,]+(?:\.\d{1,2})?)[^\d]{0,3}$/.exec(l.replace(/\s/g, ""));
+        if (m) found.push({ v: m[1], n: (real.filter((x) => x.includes("₹" + m[1])).length > 1 ? 1 : 0) + (tags.some((t) => Math.abs(t.at - i) <= 2) || /successful|completed|received/i.test(lines.slice(Math.max(0, i - 2), i + 3).join(" ")) ? 1 : 0) });
+      });
+      if (found.length) amt = found.reduce((x, y) => (y.n > x.n ? y : x)).v;
+    }
     if (!amt) { const m = /₹\s?([\d,]+(?:\.\d{1,2})?)/.exec(real.join("\n")); if (m) amt = m[1]; }
     // the ₹ sign itself not read: a line that is only an amount like "1,000" or "250.00"
     if (!amt) { const l = real.find((x) => /^\d{1,3}(,\d{2,3})+(\.\d{1,2})?$|^\d{1,6}\.\d{2}$/.test(x.replace(/\s/g, ""))); if (l) { amt = l.replace(/\s/g, ""); amtConf = "low"; } }
@@ -92,12 +140,13 @@
       const alt = parseFloat(amt.replace(/,/g, "").slice(1));
       if (alt > 0) out.altAmount = alt;
     }
+    if (amt && amtConf === "low" && lines.some((l) => /^\d(\s\d)+$/.test(l) && l.replace(/\s/g, "") === amt)) out.gaps = true;
     if (amt) { const v = Math.round(parseFloat(amt.replace(/,/g, "")) * 100) / 100; if (v > 0 && v < 1e8) set("amount", v, amtConf); }
 
     // UPI ref / UTR / transaction id
     // The UPI ref / UTR (what bank SMS use) wins over an app's own transaction id.
-    let m = /(?:utr(?:\s*no\.?)?|upi\s*(?:transaction\s*|txn\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|ref(?:erence)?\s*(?:no\.?|number))[\s:.#-]*(\d{12})\b/i.exec(norm)
-      || /(?:upi\s*(?:transaction\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|utr(?:\s*no\.?)?|transaction\s*id|txn\s*id|ref(?:erence)?\s*(?:no\.?|number))[\s:.#-]*([A-Z0-9]{9,24})/i.exec(norm);
+    let m = /(?:utr(?:\s*no\.?)?|upi\s*(?:transaction\s*|txn\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|ref(?:erence)?\.?\s*(?:no\.?|number))[\s:.#-]*(\d{12})\b/i.exec(norm)
+      || /(?:upi\s*(?:transaction\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|utr(?:\s*no\.?)?|transaction\s*id|txn\s*id|ref(?:erence)?\.?\s*(?:no\.?|number))[\s:.#-]*([A-Z0-9]{9,24})/i.exec(norm);
     if (m) set("ref", m[1].toUpperCase());
     else if ((m = /\b(\d{12})\b/.exec(norm))) set("ref", m[1], "low");
 
@@ -107,8 +156,9 @@
       const vpas = [...norm.matchAll(/\b([A-Za-z0-9._-]{2,40}@[A-Za-z]{2,20})\b/g)].map((x) => x[1]).filter((v) => !/@(gmail|yahoo|outlook|hotmail)$/i.test(v) && !/@(gmail|yahoo|outlook|hotmail)\./i.test(v));
       // the other person's UPI ID sits under their side: "From:" when you received, "To:" when you paid
       const li = lines.findIndex((l) => (out.kind === "income" ? /^from\b/i : /^to\b/i).test(l) && /:/.test(l));
-      const theirs = li >= 0 ? vpas.find((x) => lines.slice(li, li + 3).join(" ").includes(x)) : "";
-      const v = (theirs && !own(theirs) && theirs) || vpas.find((x) => !own(x)) || vpas[0];
+      const other = li >= 0 ? vpas.find((x) => lines.slice(li, li + 3).join(" ").includes(x)) : "";
+      const not = (x) => !own(x) && !(out.byName && myVpas.includes(x));
+      const v = (other && not(other) && other) || vpas.find(not) || (out.byName ? "" : vpas[0]);
       if (v) set("vpa", v.toLowerCase());
     }
     if ((m = /(?:\+91[\s-]?)?\b([6-9]\d{9})\b/.exec(norm.replace(/(\d{5})\s(\d{5})/g, "$1$2")))) set("phone", m[1], "low");
@@ -127,8 +177,14 @@
       }
       return "";
     };
-    if (out.kind === "income") party = nameAfter(/^(received from|from|by)\b[:\s]*/i) || nameAfter(/\b(received from|paid you by|from|sent by|by)\b[:\s]*/i);
+    // a long name that goes on in the next line ("SUJEET RAJENDRA" / "CHAVATHE", then the UPI ID)
+    const whole = (t) => { const n = lines[t.at + 1] || ""; return /^[A-Z][A-Z .]{2,24}$/.test(n) && /@/.test(lines[t.at + 2] || "") && !NOT_NAME.test(n) && !isThing(n) ? cleanName(`${lines[t.at].replace(t.to ? TO : FROM, "")} ${n}`) : t.name; };
+    const side = out.kind === "income" ? fromOther : toOther;
+    if (side) party = whole(side);
+    else if (theirs && gotIt) party = "";   // the sender's own screen doesn't show their name: don't guess it from an advert
+    else if (out.kind === "income") party = nameAfter(/^(received from|from|by)\b[:\s]*/i) || nameAfter(/\b(received from|paid you by|from|sent by|by)\b[:\s]*/i);
     else party = nameAfter(/^(paid successfully to|paid to|sent to|you paid|to)\b[:\s]*/i) || nameAfter(/\b(paid successfully to|paid to|sent to|payment to|transferred to|beneficiary(?: name)?|to)\b[:\s]*/i);
+    if (!(theirs && gotIt)) {
     if (!party) for (const mm of norm.matchAll(/(?:paid|sent|received|transferred)\s+₹?\s?[\d,.]+\s+(?:to|from)\s+([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|via|using|a\/c|at)\b|[.,\n]|$)/gi)) { party = pick(cleanName(mm[1])); if (party) break; }
     if (!party) for (const mm of norm.matchAll(/\b(?:to|from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|a\/c|at)\b|[.,\n]|$)/gi)) { party = pick(cleanName(mm[1])); if (party) break; }
     // Some apps show only the name, big, right under the amount
@@ -136,6 +192,7 @@
     if (!party && out.vpa) party = pick(cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " ")));
     // Only your own name anywhere: both sides are you (a real self transfer)
     if (!party && ownSeen) party = ownSeen;
+    }
     if (party) set("party", party, out.vpa || /paid to|received from/i.test(flat) ? "high" : "low");
 
     // my bank and account
@@ -148,23 +205,34 @@
       || (m = /(?:a\/?c|acct|account|card)(?:\s*(?:no\.?|number|ending(?:\s+with)?))?[\s:.]*[xX*•]*\s*[xX*•]+\s*(\d{3,6})\b/i.exec(noVpa2)) || (m = /[xX*•]{2,}\s?(\d{3,4})\b/.exec(noVpa2))
       || (m = /\bbank\b\s*[-–:•·]*\s*(\d{4})\b/i.exec(noVpa2))) set("acct", m[1].slice(-4));
 
+    // Their screen: that bank and app are theirs, unless a bank is written under your own name
+    if (theirs) {
+      if (out.bank) out.otherBank = { bank: out.bank, acct: out.acct || "" };
+      delete out.bank; delete out.acct;
+      const l = mySide.find((x) => !/@/.test(x) && BANKS.some(([re]) => re.test(x)));
+      if (l) { set("bank", BANKS.find(([re]) => re.test(l))[1]); if ((m = /(\d{3,4})\)?\s*$/.exec(l))) set("acct", m[1]); }
+    }
+
     // which app
     for (const [re, name] of APPS) if (re.test(norm)) { set("app", name); break; }
     if (!out.app && /\b(dear customer|a\/c|avl bal|available balance)\b/i.test(norm)) set("app", "Bank SMS");
     if (!out.app && out.bank) set("app", out.bank + " app", "low");
+
+    if (theirs) { out.theirApp = out.app || ""; delete out.app; }
 
     // date and time
     const today = new Date();
     let date = null;
     if (/\btoday\b/i.test(norm)) date = new Date(today);
     else if (/\byesterday\b/i.test(norm)) { date = new Date(today); date.setDate(date.getDate() - 1); }
-    if (!date && (m = /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,9})[,\s-]+(\d{2,4})\b/.exec(norm))) {
+    if (!date && (m = /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,9})[,\s-]+(\d{2,4})\b(?!\s*[:.]\s*\d)/.exec(norm))) {   // not the hour in "22 Dec, 05:12 PM"
       const mo = MON[m[2].slice(0, 4).toLowerCase()] ?? MON[m[2].slice(0, 3).toLowerCase()];
       if (mo != null) date = new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1]);
     }
     if (!date && (m = /\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b/.exec(norm)) && MON[m[1].slice(0, 3).toLowerCase()] != null) date = new Date(+m[3], MON[m[1].slice(0, 3).toLowerCase()], +m[2]);
     if (!date && (m = /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/.exec(norm))) date = new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
-    if (!date && (m = /\b(\d{1,2})\s+([A-Za-z]{3,9})\b/.exec(norm)) && MON[m[2].slice(0, 3).toLowerCase()] != null) date = new Date(today.getFullYear(), MON[m[2].slice(0, 3).toLowerCase()], +m[1]);
+    if (!date && (m = [...norm.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})\b/g)].find((x) => MON[x[2].slice(0, 3).toLowerCase()] != null))) date = new Date(today.getFullYear(), MON[m[2].slice(0, 3).toLowerCase()], +m[1]);
+    if (date && !/\b20\d{2}\b/.test(norm) && date > new Date(today.getTime() + 864e5)) date.setFullYear(date.getFullYear() - 1);   // "28 Dec" seen in January
     if (date && !isNaN(date) && date <= new Date(today.getTime() + 864e5)) set("date", iso(date));
     else set("date", iso(today), "low");
     {
@@ -239,6 +307,8 @@
       if (refCompare(p.ref, refOf(t)) === "near") return true;
       if (p.party && (sameName(partyOf(t.desc), p.party) || sameName(t.info?.party, p.party) || sameName(al?.party, p.party))) return true;
       if (p.bank && (A_bank(t.desc) === p.bank || al?.bank === p.bank)) return true;
+      const nm = nameOf(t);
+      if (p.time && t.info?.time && Math.abs(new Date(`2000-01-01T${t.info.time}`) - new Date(`2000-01-01T${p.time}`)) <= 10 * 60000 && (!p.party || !nm || PLACEHOLDER.test(nm))) return true;
       if (p.time && al && Math.abs(al.time - tsOf(p)) <= 30 * 60000) return true;
       return false;
     })());
@@ -331,7 +401,7 @@
             <div class="scr-main"><div class="scr-kind" role="radiogroup" aria-label="Paid or received"><button type="button" role="radio" data-kind="expense">I paid</button><button type="button" role="radio" data-kind="income">I received</button></div>
             <label class="scr-amt"><span>₹</span><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" aria-label="Amount" placeholder="0" value="${p.amount || ""}"></label></div></div>
           ${p.altAmount ? `<button type="button" class="scr-alt" data-alt>Is it ${rupees(p.altAmount)}? Tap to use that</button>` : ""}
-          <p class="acc-help">${esc(why)}</p>
+          <p class="acc-help">${esc(why)}${p.amount && p.conf?.date === "low" ? " <b>The date couldn't be read, so today is filled in. Please check it.</b>" : ""}</p>
           <label class="scr-f"><span data-who></span><input name="party" maxlength="40" value="${esc(p.party || "")}" placeholder="Name or shop"></label>
           ${accs.length ? `<div class="scr-f"><span data-bankq></span><div class="calc-banks scr-banks">${accs.map((a) => `<button type="button" data-acc="${esc(a.id)}">${window.plnrBanks?.logo?.(a.bank, "xs") || ""}<span>${esc(a.bank)}${esc(digits(a))}</span></button>`).join("")}<button type="button" data-acc="cash"><span>Cash / other</span></button></div></div><p class="scr-bal" data-bal aria-live="polite"></p>` : ""}
           <div class="scr-two"><label class="scr-f"><span>Date</span><input name="date" type="date" max="${iso(new Date())}" value="${esc(p.date || iso(new Date()))}"></label>
@@ -441,6 +511,7 @@
     const calc = window.plnrCalc?.check?.(text);
     if (calc) return calc;
     let p = parse(text), checked = false;
+    if (opts.amount && p.altAmount === opts.amount) { p.amount = opts.amount; p.conf.amount = "high"; delete p.altAmount; }
     const check = async (why) => { const n = await review(p, blob, why); if (n) { p = n; checked = true; } return !!n; };
     if (!p.amount || !p.kind) {
       if (!await check(p.amount ? "plnr couldn't tell if you paid or received this. Please check." : "plnr couldn't read the amount. Type it here, or close this and take a clearer photo.")) return { result: "cancelled", p };
@@ -449,19 +520,39 @@
       card({ title: "This payment didn't go through", body: `${rupees(p.amount)} ${p.kind === "income" ? "from" : "to"} ${p.party || "someone"} shows as ${p.status}. Nothing was added.`, tone: "warn" });
       return { result: p.status, p };
     }
+    // On the other person's screen, a bank that is one of yours (same bank, same digits) means the money came from you
+    let fromMine = false;
+    if (p.otherBank?.acct) {
+      const mine = (window.plnrAccounts?.load?.() || []).find((a) => a.acct && window.plnrAccounts.bankKey(a.bank) === window.plnrAccounts.bankKey(p.otherBank.bank) && String(a.acct).endsWith(p.otherBank.acct));
+      if (mine && p.kind === "income") fromMine = true; else if (mine && !p.bank) { p.bank = mine.bank; p.acct = p.otherBank.acct; }
+    }
     { const a = window.plnrAccounts?.accountFor?.(p); if (a?.bank && p.bank !== a.bank) p.bank = a.bank;
+      if (a?.acct && !p.acct) p.acct = String(a.acct).slice(-4);
       // the screenshot shows the app and your bank ("Google Pay" + "Canara Bank 7219"): remember it for that app's notifications
       if (a && (p.bank || p.acct) && p.app && p.app !== "Bank SMS") window.plnrAccounts.learnApp?.(p.app, a.id); }   // ••7219 is your Canara account, whatever the message says
-    const known = !checked && p.ref && p.conf.ref !== "low" && findMatches(p).level === "exact";
+    const seen = findMatches(p).level, known = !checked && ((p.ref && p.conf.ref !== "low" && seen === "exact") || fromMine);
+    const hasBank = () => !(window.plnrAccounts?.load?.() || []).length || !!window.plnrAccounts.accountFor(p) || p.app === "Cash";
+    const askBank = () => p.kind === "income" && p.myVpa ? `This came to your UPI ID ${p.myVpa}. Pick the bank it goes to. plnr will remember it.` : p.kind === "income" ? "You received this. Pick the bank it came into, then save." : "plnr couldn't tell which of your banks this was. Pick it, then save.";
+    // everything important was read clearly: no need to ask, even for a photo
+    const clear = p.conf.kind === "high" && p.conf.amount === "high" && !p.altAmount && p.conf.date === "high" && (p.party || p.byName);
     if (!checked && !known) {
       const accs = window.plnrAccounts?.load?.() || [], noBank = accs.length && !window.plnrAccounts.accountFor(p);
-      if (opts.photo || noBank || p.conf.kind === "low") {
-        const why = noBank ? "plnr couldn't tell which of your banks this was. Pick it, then save." : "This is what plnr read. Fix anything that's wrong, then save.";
+      const doubt = p.conf.kind === "low" || p.gaps || (opts.photo && !clear);
+      if (doubt || (noBank && seen !== "likely")) {
+        const why = noBank ? askBank() : "This is what plnr read. Fix anything that's wrong, then save.";
         if (!await check(why)) return { result: "cancelled", p };
       }
     }
     // Self transfer only when both sides are you: the reader found no one else's name (only yours)
-    const self = !!(p.party && window.plnrSelf?.isOwn?.(p.party));
+    if (fromMine && !p.party) p.party = "You";
+    const self = fromMine || !!(p.party && window.plnrSelf?.isOwn?.(p.party));
+    // your own transfer, already noted from the other side
+    if (!self && p.theirs && p.kind === "income" && !p.party && p.time && alertsLoad().some((a) => a.self && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - tsOf(p)) <= 10 * 60000)) {
+      card({ title: `Self transfer · ${rupees(p.amount)}`, body: "This is already in plnr as money moved between your own accounts. Nothing was added.", tone: "info" });
+      return { result: "duplicate", p };
+    }
+    // remember which bank your UPI ID pays into
+    if (p.kind === "income" && p.myVpa) { const a = window.plnrAccounts?.accountFor?.(p); if (a && (p.bank || p.acct)) window.plnrAccounts.learnVpa?.(p.myVpa, a.id); }
     if (self && !window.plnrSelf.counted()) {
       const old = p.ref && alertsLoad().find((a) => a.self && refCompare(a.ref, p.ref) === "same" && a.kind === p.kind);
       if (old) {
@@ -470,7 +561,11 @@
       }
       const r = upsertAlert(p, { self: true });
       await keepShot([r.id], blob);
-      undoStack.push({ type: "alert", r });
+      // the picture shows both of your banks: the other one goes down by the same amount
+      let r2 = null;
+      if (fromMine && !alertsLoad().some((a) => a.kind === "expense" && Math.abs(a.amount - p.amount) < 0.005 && ((a.ref && a.ref === p.ref) || Math.abs(a.time - tsOf(p)) <= 10 * 60000)))
+        r2 = upsertAlert({ ...p, kind: "expense", bank: p.otherBank.bank, acct: p.otherBank.acct, ref: "" }, { self: true });
+      undoStack.push({ type: "alert", r, r2 });
       toast({ title: `Self transfer · ${rupees(p.amount)}`, lines: ["Money moved between your own accounts", "Kept in Alerts, not counted"], alertId: r.id });
       return { result: "self", p };
     }
@@ -478,7 +573,7 @@
     if (p.altAmount) {
       const ma = findMatches({ ...p, amount: p.altAmount });
       if (ma.level === "exact" || ma.level === "likely") { p.amount = p.altAmount; }
-      else if (confirm(`Is this payment ${rupees(p.altAmount)}?\n\nThe screenshot reads ${rupees(p.amount)}, but the "₹" sign may have been read as a digit.\n\nOK = ${rupees(p.altAmount)} · Cancel = ${rupees(p.amount)}`)) p.amount = p.altAmount;
+      else if (!checked && !await check(`Please check the amount. The picture reads ${rupees(p.amount)}, but the "₹" may have been read as a digit.`)) return { result: "cancelled", p };
     }
     const m = findMatches(p);
     if (m.level === "exact" || m.level === "likely") {
@@ -492,7 +587,7 @@
         return { result: "duplicate", p, id: now.id };
       }
       const say = await duplicate(t, p, { sure, blob });
-      if (say === "add") return add(p, blob);
+      if (say === "add") { if (!hasBank() && !await check(askBank())) return { result: "cancelled", p }; return add(p, blob); }
       if (say === "same") await update(t, p, blob, m.alert, true);
       return { result: "duplicate", p, id: t.id };
     }
@@ -575,7 +670,7 @@
     if (u.type === "add") { window.plnrRemoveTx?.((x) => x.id === u.id); restoreAlert(u.r); }
     if (u.type === "update") { window.plnrEachTx?.((x) => { if (x.id !== u.id) return false; x.desc = u.prev.desc; x.category = u.prev.category; if (u.prev.info) x.info = u.prev.info; else delete x.info; return true; }); }
     if (u.type === "move") { window.plnrRemoveTx?.((x) => x.id === u.newId); if (u.oldEntry) window.plnrAddTx?.([{ kind: u.oldEntry.kind, amount: u.oldEntry.amount, date: u.oldEntry.date, desc: u.oldEntry.desc, category: u.oldEntry.category, info: u.oldEntry.info }]); }
-    if (u.type === "alert") restoreAlert(u.r);
+    if (u.type === "alert") { if (u.r2) restoreAlert(u.r2); restoreAlert(u.r); }
     // an update also kept its alert step; undo that too
     if (u.type === "update" && undoStack.length && undoStack[undoStack.length - 1]?.type === "alert") restoreAlert(undoStack.pop().r);
     window.plnrBanks?.render?.();
@@ -666,7 +761,7 @@
     x.putImageData(d, 0, 0); bmp.close?.();
     return c;
   }
-  const readScore = (t) => { const p = parse(t || ""); return (p.amount ? 3 : 0) + (p.conf.amount === "high" ? 2 : 0) + (p.kind ? 2 : 0) + (p.ref ? 2 : 0) + (p.party ? 1 : 0) + (p.bank ? 1 : 0); };
+  const readScore = (t) => { const p = parse(t || ""); return (p.amount ? 3 : 0) + (p.conf.amount === "high" ? 2 : 0) + (p.kind ? 2 : 0) + (p.ref ? 2 : 0) + (p.conf.date === "high" ? 1 : 0) + (p.myVpa ? 1 : 0) + (p.party ? 1 : 0) + (p.bank ? 1 : 0); };
 
   async function scanFile(file, opts = {}) {
     if (!file) return;
@@ -680,7 +775,11 @@
       await w.setParameters({ tessedit_pageseg_mode: "11" });
       let { data: { text } } = await w.recognize(file);
       if ((opts.photo || !text.trim() || readScore(text) < 7) && !window.plnrCalc?.read?.(text)) {   // read a cleaned-up copy too, keep the better one
-        try { const t2 = (await w.recognize(await cleanPhoto(file))).data.text; if (readScore(t2) > readScore(text) || window.plnrCalc?.read?.(t2)) text = t2; } catch {}
+        try { const t2 = (await w.recognize(await cleanPhoto(file))).data.text; const a1 = parse(text), a2 = parse(t2);
+          if (readScore(t2) > readScore(text) || window.plnrCalc?.read?.(t2)) text = t2;
+          // both readings agree on an amount, one of them with a clear "₹": that settles it
+          for (const [x, y] of [[a1, a2], [a2, a1]]) if (x.conf.amount === "high" && x.amount === y.altAmount) opts = { ...opts, amount: x.amount };
+        } catch {}
       }
       await w.terminate();
       busy(false);
