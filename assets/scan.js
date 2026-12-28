@@ -20,7 +20,7 @@
     [/UJJIVAN/i, "Ujjivan Bank"], [/UTKARSH/i, "Utkarsh Bank"], [/BANK OF INDIA/i, "Bank of India"], [/CENTRAL BANK/i, "Central Bank"], [/PAYTM PAYMENTS/i, "Paytm Payments Bank"],
     [/AIRTEL PAYMENTS/i, "Airtel Payments Bank"], [/\bRBL\b/i, "RBL Bank"], [/\bIDBI\b/i, "IDBI Bank"], [/BANDHAN/i, "Bandhan Bank"], [/EQUITAS/i, "Equitas Bank"], [/INDIAN BANK/i, "Indian Bank"],
   ];
-  const APPS = [[/google ?pay|\bg ?pay\b|gpay|google transaction id/i, "Google Pay"], [/phone ?pe/i, "PhonePe"], [/paytm/i, "Paytm"], [/\bbhim\b/i, "BHIM"], [/amazon ?pay/i, "Amazon Pay"],
+  const APPS = [[/google ?pay|\bg ?pay\b|gpay|google transaction id/i, "Google Pay"], [/phone ?pe|banking name\s*:[\s\S]*transfer details/i, "PhonePe"], [/paytm/i, "Paytm"], [/\bbhim\b/i, "BHIM"], [/amazon ?pay/i, "Amazon Pay"],
     [/\bcred\b/i, "CRED"], [/super\.?money/i, "super.money"], [/mobikwik/i, "MobiKwik"], [/\bnavi\b/i, "Navi"], [/whatsapp/i, "WhatsApp Pay"], [/\bkotak ?811|\b811\b/i, "Kotak 811"],
     [/\bjupiter\b/i, "Jupiter"], [/\bfi money|\bfi\.money|\bfederal.*\bfi\b/i, "Fi"], [/\bslice\b/i, "slice"], [/payzapp/i, "PayZapp"], [/imobile|icici.*imobile/i, "iMobile"], [/\byono\b/i, "YONO SBI"],
     [/airtel thanks|airtel payments/i, "Airtel Thanks"], [/freecharge/i, "Freecharge"], [/groww/i, "Groww"], [/samsung (pay|wallet)/i, "Samsung Wallet"], [/\bpop\b.*upi|popclub/i, "POP"],
@@ -95,7 +95,7 @@
     // Whose phone is it? On the other person's screen, the app and the bank shown can be theirs.
     const head = tags.filter((t) => toAmt(t.at) <= 3).sort((x, y) => toAmt(x.at) - toAmt(y.at) || x.i - y.i)[0];
     const theirs = gotIt ? (head || tags[0] ? (head || tags[0]).to : true) && !/\b(you received|money received|received from|credited to)\b/i.test(flat)
-      : gaveIt ? !!(head && head.me && !head.to && !toOther) : false;
+      : gaveIt ? !!(head && head.me && !head.to && !toOther) && !/\b(paid successfully|you paid|paid to|debited from|paid from|sent successfully)\b/i.test(flat) : false;
     // the lines under your own name, up to the next label
     const mySide = [];
     for (const i of [...tags.filter((t) => t.me).map((t) => t.i), ...(bare >= 0 ? [bare] : [])])
@@ -103,6 +103,8 @@
     const myVpas = [...mySide.join(" \n ").matchAll(/\b([A-Za-z0-9._-]{2,40}@[A-Za-z]{2,20})\b/g)].map((x) => x[1]);
     if ((gotIt || gaveIt) && myVpas[0]) out.myVpa = myVpas[0].toLowerCase();
     if (gotIt || gaveIt) out.byName = true;
+    // a real self transfer shows you on both sides (your name to and from)
+    if (toMe && fromMe) out.bothMe = true;
     if (theirs) out.theirs = true;
     if (gotIt) set("kind", "income");
     else if (gaveIt) set("kind", "expense");
@@ -174,7 +176,9 @@
 
     // the other person
     let party = "", ownSeen = "";
-    const pick = (n) => { if (!n) return ""; if (own(n)) { ownSeen = ownSeen || n; return ""; } return n; };
+    // a bank or app name ("HDFC Bank", "Yes Bank", "Paytm") is never the other person
+    const bankOnly = (n) => n.split(" ").length <= 3 && isThing(n) && !n.replace(new RegExp(BANKS.map(([re]) => re.source).join("|"), "gi"), " ").replace(new RegExp(APPS.map(([re]) => re.source).join("|"), "gi"), " ").replace(/\b(bank|ltd|limited|of|india|a\/c|app|upi|pay|payments?)\b/gi, " ").trim();
+    const pick = (n) => { if (!n) return ""; if (own(n)) { ownSeen = ownSeen || n.replace(/\s+(\S+\s+)?bank\b.*$/i, ""); return ""; } if (bankOnly(n)) return ""; return n; };
     const nameAfter = (re) => {
       for (let i = 0; i < lines.length; i++) {
         const mm = re.exec(lines[i]);
@@ -201,16 +205,17 @@
       if (n && /^[A-Za-z][A-Za-z .'-]{1,40}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi|to|from)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) party = pick(n); }
     // Some apps show only the name, big, right under the amount
     if (!party) { const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l)); for (const l of i >= 0 ? [lines[i - 1], lines[i + 1], lines[i - 2]] : []) { const n = cleanName(l || ""); if (n && /^[A-Z][a-z]+(\s[A-Z][a-z.]+){0,3}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) { if (pick(n)) { party = n; break; } } } }
-    if (!party && out.vpa) party = pick(cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " ")));
+    if (!party && out.vpa) party = pick(cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " ").replace(/\b(paytm|phonepe|gpay|upi|pay|razorpay|bharatpe|mab|q)\b/gi, " ")));
     // Only your own name anywhere: both sides are you (a real self transfer)
-    if (!party && ownSeen && !gaveIt && !gotIt && !(out.vpa && !own(out.vpa))) party = ownSeen;
+    if (!party && ownSeen && (out.bothMe || (!gaveIt && !gotIt && !(out.vpa && !own(out.vpa))))) party = ownSeen;
     }
     if (party) set("party", party, out.vpa || /paid to|received from/i.test(flat) ? "high" : "low");
 
     // my bank and account
     // your bank: a line about your account (not someone's UPI ID like name@okhdfcbank)
-    const bankLine = lines.find((l) => !/@/.test(l) && /bank|a\/c|account|debited from|credited to|xx\d|•+\s?\d|\*{2,}\d/i.test(l) && BANKS.some(([re]) => re.test(l))) || "";
-    const noVpa = norm.replace(/[\w.-]+@[\w.-]+/g, " ");
+    const bankLine = lines.find((l) => !/@/.test(l) && !/\b(powered by|in partnership with|upi partner)\b/i.test(l) && /bank|a\/c|account|debited from|credited to|xx\d|•+\s?\d|\*{2,}\d/i.test(l) && BANKS.some(([re]) => re.test(l))) || "";
+    // "Powered by YES BANK" is the app's partner bank, not yours
+    const noVpa = norm.replace(/^.*\b(powered by|in partnership with|upi partner)\b.*$/gim, " ").replace(/[\w.-]+@[\w.-]+/g, " ");
     for (const [re, name] of BANKS) if (re.test(bankLine || noVpa)) { set("bank", name, bankLine ? "high" : "low"); break; }
     const noVpa2 = norm.replace(/[•*xX.\w-]*@[\w.-]+/g, " ");
     if ((bankLine && (m = /\bbank\b\s*[-–:•·]*\s*[xX*•]*\s*(\d{3,4})\b/i.exec(bankLine)))
@@ -267,7 +272,7 @@
       const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l));
       for (const cand of i >= 0 ? lines.slice(i + 1, i + 4) : []) {
         if (/^[A-Za-z][A-Za-z0-9 ,.'!&-]{2,40}$/.test(cand) && !NOT_NAME.test(cand) && !/^(pay again|check.{0,2}balance|balance pay|split (expense|bill)|view details|share|having issues|send again|repeat|congratulations|scratch|cashback|home|scan)\b/i.test(cand) && !BANKS.some(([re]) => re.test(cand)) && !APPS.some(([re]) => re.test(cand))
-          && cleanName(cand) !== out.party && !/@/.test(cand) && !/\b(paid|received|successful|completed|pending|failed|to|from)\b/i.test(cand)) { set("note", cand, "low"); break; }
+          && cleanName(cand) !== out.party && !own(cleanName(cand)) && !WORDS.test(cand) && !/^(from|to|in|paid to|received from)$/i.test(lines[lines.indexOf(cand) - 1] || "") && !/@/.test(cand) && !/\b(paid|received|successful|completed|pending|failed|to|from)\b/i.test(cand)) { set("note", cand, "low"); break; }
       }
     }
     return out;
@@ -573,7 +578,16 @@
     }
     // Self transfer only when both sides are you: the reader found no one else's name (only yours)
     if (fromMine && !p.party) p.party = "You";
-    const self = fromMine || !!(p.party && window.plnrSelf?.isOwn?.(p.party));
+    let self = fromMine || !!(p.party && window.plnrSelf?.isOwn?.(p.party));
+    // only your name was read, not both sides: ask before calling it a self transfer
+    if (self && !fromMine && !p.bothMe && !checked) {
+      if (!await check("Only your own name was read on this picture. If you paid someone else, type their name; if it really went to your own account, just save.")) return { result: "cancelled", p };
+      self = !!(p.party && window.plnrSelf?.isOwn?.(p.party));
+    }
+    // you paid, but no name was read: ask who it went to
+    if (!self && !checked && !p.party && p.kind === "expense" && !p.theirs) {
+      if (!await check("plnr couldn't read who you paid. Type the name, then save.")) return { result: "cancelled", p };
+    }
     // your own transfer, already noted from the other side
     if (!self && p.theirs && p.kind === "income" && !p.party && p.time && alertsLoad().some((a) => a.self && Math.abs(a.amount - p.amount) < 0.005 && Math.abs(a.time - tsOf(p)) <= 10 * 60000)) {
       card({ title: `Self transfer · ${rupees(p.amount)}`, body: "This is already in plnr as money moved between your own accounts. Nothing was added.", tone: "info" });
