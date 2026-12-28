@@ -52,6 +52,8 @@
       // a line that is only "F650", "X 1,200", "T250": the big amount, with ₹ read as a letter
       .replace(/^[FfXxTt%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\s*$)/gm, "₹")
       .replace(/(^|\s)[%Z&¥€£]\s?(?=\d[\d,]*(\.\d{1,2})?\b)/gm, "$1₹").replace(/\bRs\.?\s?/gi, "₹").replace(/\bINR\s?/gi, "₹")
+      // a space read before or after the @ ("syedsaif72 @fam", "rahul@ ybl")
+      .replace(/\b([A-Za-z0-9._-]{2,40}) ?@ ?([A-Za-z]{2,20})\b/g, "$1@$2")
       // a UPI ID broken over two lines ("name8512" / "-4@oksbi")
       .replace(/^([\w.-]{4,})[ \t]*\n\s*(?:[^\n]{1,2}\n\s*)?([-._\d][\w.-]{0,12}@[a-z]{2,20})\b/gim, "$1$2");
     const lines = norm.split("\n").map((l) => l.trim()).filter(Boolean);
