@@ -524,6 +524,8 @@
 
   /** The heart of it: one read screenshot → update, add, ask, or say why not. */
   async function handle(text, blob, opts = {}) {
+    // the last text the reader got, kept on this device only (not synced) to find out why a picture was misread
+    try { localStorage.setItem("plnr-scan-last-v1", JSON.stringify({ at: Date.now(), text: String(text || "").slice(0, 4000) })); } catch {}
     // A calculator screenshot (your own money count): compare it with plnr instead of reading a payment
     const calc = window.plnrCalc?.check?.(text);
     if (calc) return calc;
