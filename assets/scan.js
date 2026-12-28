@@ -28,6 +28,8 @@
   const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
   const NOT_NAME = /^(upi|transaction|txn|ref|reference|id|utr|bank|paid|received|completed|successful|success|from|to|debited|credited|google|phonepe|paytm|payment|details|share|done|view|split|amount|total|wallet|balance|a\/c|account|mobile|phone|powered|banking name|upi id)\b/i;
 
+  // the amount written in words ("Four Thousand Rupees") is not a name
+  const WORDS = /\b(rupees?|thousand|hundred|lakhs?|crores?|paise|only)\b/i;
   function titleCase(s) {
     s = String(s || "").replace(/\s+/g, " ").trim();
     if (s === s.toUpperCase() || s === s.toLowerCase()) s = s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -35,7 +37,7 @@
   }
   function cleanName(s) {
     s = String(s || "").replace(/[@][\w.-]+/g, "").replace(/\b(mr|mrs|ms|shri|smt)\.?\s+/i, "").replace(/[^A-Za-z0-9 .&'-]/g, " ").replace(/\s+/g, " ").trim();
-    if (!s || s.length < 2 || /\d/.test(s) || NOT_NAME.test(s)) return "";
+    if (!s || s.length < 2 || /\d/.test(s) || NOT_NAME.test(s) || WORDS.test(s)) return "";
     return titleCase(s.slice(0, 40));
   }
 
@@ -152,9 +154,9 @@
 
     // UPI ref / UTR / transaction id
     // The UPI ref / UTR (what bank SMS use) wins over an app's own transaction id.
-    let m = /(?:utr(?:\s*no\.?)?|upi\s*(?:transaction\s*|txn\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|ref(?:erence)?\.?\s*(?:no\.?|number))[\s:.#-]*(\d{12})\b/i.exec(norm)
+    let m = /(?:utr(?:\s*no\.?)?|upi\s*(?:transaction\s*|txn\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|ref(?:erence)?\.?\s*(?:no\.?|number))[\s:.#-]*(\d{12}|\d{4} \d{4} \d{4})\b/i.exec(norm)
       || /(?:upi\s*(?:transaction\s*)?(?:id|ref(?:erence)?(?:\s*no\.?)?)|utr(?:\s*no\.?)?|transaction\s*id|txn\s*id|ref(?:erence)?\.?\s*(?:no\.?|number))[\s:.#-]*([A-Z0-9]{9,24})/i.exec(norm);
-    if (m) set("ref", m[1].toUpperCase());
+    if (m) set("ref", m[1].replace(/ /g, "").toUpperCase());
     else if ((m = /\b(\d{12})\b/.exec(norm))) set("ref", m[1], "low");
 
     // VPA and phone
@@ -194,11 +196,14 @@
     if (!(theirs && gotIt)) {
     if (!party) for (const mm of norm.matchAll(/(?:paid|sent|received|transferred)\s+₹?\s?[\d,.]+\s+(?:to|from)\s+([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|via|using|a\/c|at)\b|[.,\n]|$)/gi)) { party = pick(cleanName(mm[1])); if (party) break; }
     if (!party) for (const mm of norm.matchAll(/\b(?:to|from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z .]{2,40}?)(?:\s+(?:on|ref|upi|a\/c|at)\b|[.,\n]|$)/gi)) { party = pick(cleanName(mm[1])); if (party) break; }
+    // Paytm and Navi print the name right above the other person's UPI ID
+    if (!party && out.vpa) { const i = lines.findIndex((l) => l.toLowerCase().includes(out.vpa)); const l = i > 0 ? lines[i - 1] : "", n = cleanName(l);
+      if (n && /^[A-Za-z][A-Za-z .'-]{1,40}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi|to|from)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) party = pick(n); }
     // Some apps show only the name, big, right under the amount
     if (!party) { const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l)); for (const l of i >= 0 ? [lines[i - 1], lines[i + 1], lines[i - 2]] : []) { const n = cleanName(l || ""); if (n && /^[A-Z][a-z]+(\s[A-Z][a-z.]+){0,3}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) { if (pick(n)) { party = n; break; } } } }
     if (!party && out.vpa) party = pick(cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " ")));
     // Only your own name anywhere: both sides are you (a real self transfer)
-    if (!party && ownSeen) party = ownSeen;
+    if (!party && ownSeen && !gaveIt && !gotIt && !(out.vpa && !own(out.vpa))) party = ownSeen;
     }
     if (party) set("party", party, out.vpa || /paid to|received from/i.test(flat) ? "high" : "low");
 
