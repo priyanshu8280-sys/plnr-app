@@ -207,7 +207,7 @@
       if (n && /^[A-Za-z][A-Za-z .'-]{1,40}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi|to|from)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) party = pick(n); }
     // Some apps show only the name, big, right under the amount
     if (!party) { const i = lines.findIndex((l) => /^₹\s?[\d,]/.test(l)); for (const l of i >= 0 ? [lines[i - 1], lines[i + 1], lines[i - 2]] : []) { const n = cleanName(l || ""); if (n && /^[A-Z][a-z]+(\s[A-Z][a-z.]+){0,3}$/.test(n) && !/\b(paid|received|successful|payment|transaction|completed|upi)\b/i.test(l) && !APPS.some(([re]) => re.test(l)) && !BANKS.some(([re]) => re.test(l))) { if (pick(n)) { party = n; break; } } } }
-    if (!party && out.vpa) party = pick(cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " ").replace(/\b(paytm|phonepe|gpay|upi|pay|razorpay|bharatpe|mab|q)\b/gi, " ")));
+    if (!party && out.vpa && /[a-z]{3,}/i.test(out.vpa.split("@")[0].replace(/\d+/g, " "))) party = pick(cleanName(out.vpa.split("@")[0].replace(/[._-]+/g, " ").replace(/\d+/g, " ").replace(/\b(paytm|phonepe|gpay|upi|pay|razorpay|bharatpe|mab|q)\b/gi, " ")));
     // Only your own name anywhere: both sides are you (a real self transfer)
     if (!party && ownSeen && (out.bothMe || (!gaveIt && !gotIt && !(out.vpa && !own(out.vpa))))) party = ownSeen;
     }
@@ -233,7 +233,9 @@
     }
 
     // which app
-    for (const [re, name] of APPS) if (re.test(norm)) { set("app", name); break; }
+    // "…@ibl on PhonePe" is the other person's app, not the one this screen is from
+    const appText = norm.replace(/@[\w.-]+\s+on\s+[a-z .]{3,20}$/gim, " ");
+    for (const [re, name] of APPS) if (re.test(appText)) { set("app", name); break; }
     if (!out.app && /\b(dear customer|a\/c|avl bal|available balance)\b/i.test(norm)) set("app", "Bank SMS");
     if (!out.app && out.bank) set("app", out.bank + " app", "low");
 
@@ -284,7 +286,9 @@
   const alertsLoad = () => { try { const a = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
   const alertsSave = (a) => localStorage.setItem("plnr-alerts-v1", JSON.stringify(a.slice(0, 1000)));
   const partyOf = (desc) => { const mm = /^UPI~.*?---\s*(.+)$/.exec(desc || ""); return mm ? mm[1].trim() : ""; };
-  const sameName = (a, b) => { a = String(a || "").toLowerCase().split(/\s+/)[0]; b = String(b || "").toLowerCase().split(/\s+/)[0]; return a.length > 2 && a === b; };
+  const sameName = (a, b) => { const x = String(a || "").toLowerCase().trim(), y = String(b || "").toLowerCase().trim(); if (x && x === y) return true; a = x.split(/\s+/)[0]; b = y.split(/\s+/)[0]; return a.length > 2 && a === b; };
+  // a name made up from a UPI ID or cut short ("Qb A", "Rk"): a real name from a screenshot may replace it
+  const WEAK = /^([a-z]{1,2}(\s|$))+$/i;
   const dayDiff = (a, b) => Math.round((new Date(a) - new Date(b)) / 864e5);
   const tsOf = (p) => { const [y, mo, d] = p.date.split("-").map(Number); const [h, mi] = (p.time || "12:00").split(":").map(Number); return new Date(y, mo - 1, d, h, mi).getTime(); };
   // names plnr writes when it doesn't know who it was: a screenshot's real name replaces them
@@ -372,6 +376,9 @@
     // find it in the list that gets saved (alertFor reads its own copy: changes made there were lost)
     const hit = (opts.match && alertFor(opts.match)) || (opts.match2 && alertFor(opts.match2));
     let a = (p.ref && all.find((x) => x.ref && String(x.ref).toUpperCase() === p.ref)) || (hit && all.find((x) => x.id === hit.id)) || null;
+    // the same payment (same kind and amount, same minute, same bank, no different ref) is the same alert
+    if (!a) a = all.find((x) => x.id === `${tsOf(p)}-${p.kind}-${p.amount}`) || all.find((x) => x.kind === p.kind && Math.abs(x.amount - p.amount) < 0.005 && Math.abs(x.time - tsOf(p)) <= 2 * 60000
+      && (!x.bank || !p.bank || x.bank === p.bank) && refCompare(x.ref, p.ref) !== "different" && !x.self === !opts.self) || null;
     const before = a ? { ...a } : null;
     if (!a) {
       a = { id: `${tsOf(p)}-${p.kind}-${p.amount}`, kind: p.kind, amount: p.amount, party: p.party || "", bank: p.bank || "", acct: p.acct || "", app: p.app || "", ref: p.ref || "", time: tsOf(p), read: true, source: "screenshot" };
@@ -379,7 +386,7 @@
       all.unshift(a); all.sort((x, y) => y.time - x.time);
     } else {
       // a stand-in entry ("Found by calculator check", added before the real details were known): the screenshot's details win
-      const standIn = PLACEHOLDER.test(a.party || "") || a.app === "Manual";
+      const standIn = PLACEHOLDER.test(a.party || "") || WEAK.test(a.party || "") || a.app === "Manual";
       for (const k of ["party", "bank", "acct", "app", "ref"]) if (p[k] && (!a[k] || (standIn && (k === "party" || k === "app")))) a[k] = p[k];
       if (standIn && p.time && p.conf?.time === "high" && iso(new Date(a.time)) === p.date) a.time = tsOf(p);
       if (opts.self) a.self = true;
@@ -678,7 +685,7 @@
       if (confirm(`The screenshot is dated ${p.date}, the entry ${t.date}. Move the entry to ${p.date}?`)) { next.date = p.date; changes.push(`${t.date} → ${p.date}`); }
     }
     const nameNow = partyOf(t.desc);
-    if (p.party && (!nameNow || PLACEHOLDER.test(nameNow))) { next.desc = descFor({ ...p, bank: p.bank || A_bank(t.desc) }); changes.push(`${nameNow || "No name"} → ${p.party}`); }
+    if (p.party && (!nameNow || PLACEHOLDER.test(nameNow) || (WEAK.test(nameNow) && !WEAK.test(p.party)))) { next.desc = descFor({ ...p, bank: p.bank || A_bank(t.desc) }); changes.push(`${nameNow || "No name"} → ${p.party}`); }
     else if (!t.desc && p.party) { next.desc = descFor(p); changes.push(`+ ${p.party}`); }
     if (GENERIC.has(t.category || "") && t.category !== "Self transfer") {
       const c = p.category && !GENERIC.has(p.category) ? p.category : guessCategory(p.kind, p.party, p.note);
