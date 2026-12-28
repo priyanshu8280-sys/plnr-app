@@ -108,7 +108,7 @@
     // (live alerts can come from the app's notification a few minutes before the SMS: same bank, 10 min)
     const sameBank = (a, p) => !a.bank || !p.bank || (window.plnrAccounts?.bankKey?.(a.bank) || a.bank) === (window.plnrAccounts?.bankKey?.(p.bank) || p.bank);
     const inHistory = (p) => known.some((a) => sameRef(a.ref, p.ref) || (a.kind === p.kind && Math.abs(a.amount - p.amount) < 0.005
-      && (Math.abs(a.time - p.time) <= 180000 || ((a.merchant || p.merchant) && !(a.merchant && p.merchant) && Math.abs(a.time - p.time) <= 6 * 3600000) || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000)
+      && (Math.abs(a.time - p.time) <= 180000 || (a.app === "Bank email" && sameBank(a, p) && Math.abs(a.time - p.time) <= 6 * 3600000) || ((a.merchant || p.merchant) && !(a.merchant && p.merchant) && Math.abs(a.time - p.time) <= 6 * 3600000) || (sameBank(a, p) && Math.abs(a.time - p.time) <= 600000)
         || (sameBank(a, p) && a.bal != null && a.bal !== "" && p.bal >= 0 && Math.abs(+a.bal - p.bal) < 0.01 && Math.abs(a.time - p.time) <= 3 * dayMs)
         // a payment you added from a calculator check before its (late) SMS came
         || (a.app === "Manual" && /calculator check/i.test(a.party || "") && a.bank && sameBank(a, p) && Math.abs(a.time - p.time) <= 3 * dayMs))));

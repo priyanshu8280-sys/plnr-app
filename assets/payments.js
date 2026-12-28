@@ -138,6 +138,32 @@
       });
       if (named.length) { localStorage.setItem("plnr-alerts-v1", JSON.stringify(known)); window.plnrAlerts?.refresh?.(); }
     } catch {}
+    // The bank's alert email and its SMS / app notification for one payment. Emails can come hours late (or
+    // early): same kind and amount, same bank (or one names none), within 6 h, refs not different → one payment.
+    try {
+      const known = JSON.parse(localStorage.getItem("plnr-alerts-v1") || "[]");
+      const bk = (b) => window.plnrAccounts?.bankKey?.(b) || String(b || "").toLowerCase();
+      const isMail = (x) => x.app === "Bank email";
+      const same = (x, y) => x !== y && isMail(x) !== isMail(y) && x.kind === y.kind && Math.abs(x.amount - y.amount) < 0.005
+        && (!x.bank || !y.bank || bk(x.bank) === bk(y.bank)) && Math.abs((x.time || 0) - (y.time || 0)) <= 6 * 3600000
+        && !(x.ref && y.ref && String(x.ref).toUpperCase() !== String(y.ref).toUpperCase());
+      let touched = false;
+      const keep = [];
+      for (const p of list) {
+        const t = known.find((a) => !a.self && same(a, p)) || keep.find((a) => same(a, p));
+        if (!t) { keep.push(p); continue; }
+        // keep one: the earlier one, with the details of both (the SMS's own wording wins for the name)
+        if (!t.ref && p.ref) t.ref = p.ref;
+        if ((t.bal == null || t.bal === "" || +t.bal < 0) && +p.bal >= 0) t.bal = +p.bal;
+        if (!t.acct && p.acct) t.acct = String(p.acct).slice(-4);
+        if (!t.bank && p.bank) t.bank = p.bank;
+        if ((!t.party || isMail(t)) && p.party && !isMail(p)) t.party = p.party;
+        if (isMail(t) && !isMail(p) && p.app) t.app = p.app;
+        if (known.includes(t)) touched = true;
+      }
+      list = keep;
+      if (touched) { localStorage.setItem("plnr-alerts-v1", JSON.stringify(known)); window.plnrAlerts?.refresh?.(); window.plnrAccounts?.redraw?.(); }
+    } catch {}
     // One payment, two SMS from the bank (Utkarsh): one with the UPI ref, one a few minutes later with only the
     // balance. Same bank, kind and amount within 15 min, one of each kind: keep one with both details.
     try {
