@@ -839,7 +839,8 @@
       <div class="al-head"><h2 id="sccTitle" class="nm-title">Add from a picture</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
       <p class="acc-help">A payment, a bank message or your calculator. plnr reads it on this device.</p>
       <div class="scc-two"><button type="button" data-cam>${CAMERA}<b>Take a photo</b><small>Paid from another phone? Photograph its screen.</small></button>
-      <button type="button" data-gal>${GALLERY}<b>Choose a photo</b><small>Screenshots or pictures already on this device.</small></button></div></div>`;
+      <button type="button" data-gal>${GALLERY}<b>Choose a photo</b><small>Screenshots or pictures already on this device.</small></button></div>
+      <button type="button" class="scc-sms" data-sms><b>💬 Paste bank SMS</b><small>Copied a bank message? Paste it.</small></button></div>`;
     document.body.appendChild(o);
     requestAnimationFrame(() => o.classList.add("open"));
     const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
@@ -847,6 +848,7 @@
       if (e.target === o || e.target.closest(".al-x")) close();
       else if (e.target.closest("[data-cam]")) { close(); takePhoto(); }
       else if (e.target.closest("[data-gal]")) { close(); pickImage(); }
+      else if (e.target.closest("[data-sms]")) { close(); pasteSms(); }
     });
   }
   function takePhoto() {
@@ -865,6 +867,46 @@
     inp.click();
   }
 
+  /* Bank SMS as text: shared from Messages (long-press > Share > plnr.) or pasted. No SMS permission needed,
+     so it works in every plnr (phone app, web link, PC). Several messages at once are added one by one. */
+  const AMT_RE = /(?:₹|\brs\.?|\binr)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?/i;
+  function splitSms(text) {
+    const parts = String(text || "").split(/\n\s*\n+/).map((x) => x.trim()).filter((x) => AMT_RE.test(x));
+    return parts.length > 1 ? parts : [String(text || "").trim()];
+  }
+  async function handleSms(text) {
+    const parts = splitSms(text).filter(Boolean);
+    if (!parts.length) { card({ title: "Nothing to add", body: "Copy or share a bank payment message, then try again.", tone: "warn" }); return; }
+    for (const t of parts) await handle(t, null, { sms: true });
+  }
+  async function readClipboard() {
+    try { if (app?.clipboardText) return app.clipboardText() || ""; } catch {}
+    try { return await navigator.clipboard.readText(); } catch { return ""; }
+  }
+  async function pasteSms() {
+    document.getElementById("scPaste")?.remove();
+    const o = document.createElement("div");
+    o.id = "scPaste"; o.className = "nm-overlay";
+    const shareTip = app ? "Faster: in Messages, long-press the bank SMS → Share → plnr." : "Copy the bank message on your phone or from the bank's email, then paste it here.";
+    o.innerHTML = `<div class="nm-card al-card sc-paste" role="dialog" aria-modal="true" aria-labelledby="scpTitle">
+      <div class="al-head"><h2 id="scpTitle" class="nm-title">Paste bank SMS</h2><button type="button" class="al-x" aria-label="Close">✕</button></div>
+      <p class="acc-help">${shareTip} You can paste several messages; leave an empty line between them.</p>
+      <textarea class="sc-paste-box" rows="6" placeholder="Rs.500.00 debited from A/c XX4521 on 23-12-26 to VPA rahul@ybl. UPI Ref 436512987000…"></textarea>
+      <button class="nm-save" type="button" data-add>Add payment</button>
+      <button class="nm-skip" type="button" data-cancel>Cancel</button></div>`;
+    document.body.appendChild(o);
+    requestAnimationFrame(() => o.classList.add("open"));
+    const box = o.querySelector("textarea");
+    const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 300); };
+    const clip = await readClipboard();
+    if (clip && AMT_RE.test(clip)) box.value = clip.slice(0, 6000);
+    setTimeout(() => box.focus(), 60);
+    o.addEventListener("click", async (e) => {
+      if (e.target === o || e.target.closest(".al-x") || e.target.closest("[data-cancel]")) close();
+      else if (e.target.closest("[data-add]")) { const t = box.value; close(); await handleSms(t); }
+    });
+  }
+
   /* Android: screenshots shared to plnr. (or picked) arrive read by ML Kit. */
   const b64ToBlob = (b64) => { try { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: "image/jpeg" }); } catch { return null; } };
   let taking = false;
@@ -879,6 +921,7 @@
         // The phone's reader failed or found no text: try the in-app reader on the same picture.
         if ((s.error || !String(s.text || "").trim()) && blob) { await scanFile(new File([blob], "shot.jpg", { type: "image/jpeg" }), { photo: !!s.photo }); continue; }
         if (s.error) { card({ title: "Couldn't open the screenshot", body: "Try sharing it again from the Gallery or Photos app.", tone: "warn" }); continue; }
+        if (s.sms) { await handleSms(s.text || ""); continue; }
         await handle(s.text || "", blob, { photo: !!s.photo });
       }
     } finally { taking = false; }
@@ -895,6 +938,12 @@
       const b = document.createElement("div");
       b.className = "fab-option scan"; b.id = "fabScan"; b.innerHTML = `<span class="fo-icon">📷</span> Scan screenshot`;
       b.addEventListener("click", () => { document.getElementById("fab")?.click(); setTimeout(pickImage, 120); });
+      menu.appendChild(b);
+    }
+    if (menu && !document.getElementById("fabSms")) {
+      const b = document.createElement("div");
+      b.className = "fab-option scan"; b.id = "fabSms"; b.innerHTML = `<span class="fo-icon">💬</span> Paste bank SMS`;
+      b.addEventListener("click", () => { document.getElementById("fab")?.click(); setTimeout(pasteSms, 120); });
       menu.appendChild(b);
     }
   }
@@ -955,7 +1004,7 @@
       : { title: "Photo access not allowed", body: "Auto-check stays off. You can still share screenshots to plnr.", tone: "warn" });
   });
 
-  window.plnrScan = { parse, handle, findMatches, pick: pickImage, choose, takePhoto, scanFile, cleanPhoto, takeShared };
+  window.plnrScan = { parse, handle, findMatches, pick: pickImage, choose, takePhoto, scanFile, cleanPhoto, takeShared, pasteSms, handleSms, splitSms };
   function init() { addButtons(); takeShared(); let n = 0; const t = setInterval(() => { if (addWatchRow() || ++n > 40) clearInterval(t); }, 300); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") takeShared(); });

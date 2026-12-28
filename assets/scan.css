@@ -71,3 +71,7 @@ html[data-theme="dark"] .scr-err{color:#f87171}
 .scd-table tr>:first-child{width:24%}.scd-table tr>:last-child{width:24px;text-align:right}
 .scd-table i{font-style:normal;font-weight:700;color:var(--text-3)}.scd-table i.ok{color:#16a34a}.scd-table i.no{color:#d97706}
 .sc-dup .acc-actions{flex-wrap:wrap}
+.scc-sms{display:grid;justify-items:start;gap:4px;width:100%;margin-top:10px;padding:12px 14px;border-radius:16px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.scc-sms:active{transform:scale(.98)}.scc-sms b{font-size:.92rem}.scc-sms small{font-size:.74rem;color:var(--text-3)}
+.sc-paste{width:min(480px,92vw)}
+.sc-paste-box{width:100%;box-sizing:border-box;margin:4px 0 12px;padding:12px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:.86rem;line-height:1.45;resize:vertical;min-height:120px}

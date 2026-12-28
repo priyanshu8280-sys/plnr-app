@@ -4,7 +4,41 @@
   const app = window.PlnrAndroid && typeof window.PlnrAndroid.paymentsStatus === "function" ? window.PlnrAndroid : null;
   if (!app) return;
   // The standard APK doesn't include Auto-track (Google blocks notification access in sideloaded apps); hide it there.
-  try { if (JSON.parse(app.paymentsStatus()).supported === false) return; } catch {}
+  // Instead it explains the ways that need no special permission: share or paste a bank SMS, or a screenshot.
+  try { if (JSON.parse(app.paymentsStatus()).supported === false) { standardHelp(); return; } } catch {}
+  function standardHelp() {
+    const open = () => {
+      document.getElementById("payOverlay")?.remove();
+      const o = document.createElement("div");
+      o.id = "payOverlay"; o.className = "nm-overlay";
+      o.innerHTML = `<div class="nm-card pay-card" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+        <h2 id="payTitle" class="nm-title">Add payments fast</h2>
+        <p class="nm-sub">Android lets only Play Store apps read SMS by themselves. These work on every phone, with no extra permission:</p>
+        <ol class="pay-steps">
+          <li><b>Bank SMS:</b> in Messages, long-press the message → <b>Share</b> → <b>plnr.</b></li>
+          <li><b>Copied SMS:</b> tap <b>+</b> → <b>Paste bank SMS</b></li>
+          <li><b>Screenshot:</b> in Google Pay / PhonePe, <b>Share</b> the receipt → <b>plnr.</b></li>
+        </ol>
+        <button class="nm-save" type="button" id="payPaste">Paste bank SMS</button>
+        <button class="nm-skip" type="button" id="payClose">Close</button></div>`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => o.classList.add("open"));
+      const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
+      o.querySelector("#payPaste").addEventListener("click", () => { close(); window.plnrScan?.pasteSms?.(); });
+      o.querySelector("#payClose").addEventListener("click", close);
+      o.addEventListener("click", (e) => { if (e.target === o) close(); });
+    };
+    document.addEventListener("DOMContentLoaded", () => {
+      const anchor = document.getElementById("settingsCats");
+      if (!anchor || document.getElementById("settingsPay")) return;
+      const row = document.createElement("div");
+      row.className = "settings-item"; row.id = "settingsPay"; row.tabIndex = 0; row.setAttribute("role", "button");
+      row.innerHTML = `<span class="si-label">Add payments from SMS</span><span class="si-arrow"><span class="si-sub">Share or paste</span> ›</span>`;
+      anchor.parentNode.insertBefore(row, anchor);
+      row.addEventListener("click", open);
+      row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    });
+  }
 
   const status = () => { try { return JSON.parse(app.paymentsStatus()); } catch { return { on: false, access: false }; } };
   const rupees = (n) => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
