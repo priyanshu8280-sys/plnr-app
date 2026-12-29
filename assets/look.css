@@ -130,3 +130,10 @@ html[data-theme="light"] .sm-gaplent { color: #b45309 !important; }
 :root body :is(.nm-card, .sheet) :is(input, select, textarea):focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent) !important; }
 :root body .nm-card { border-radius: 24px !important; }
 @media (prefers-reduced-motion: reduce) { .nm-overlay.open > .nm-card { animation: none !important; } }
+
+/* I lent: compact, so Save stays above the phone keyboard */
+.lend-sheet { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+.lend-sheet .acc-in { padding-block: 4px !important; min-height: 0 !important; }
+.lend-sheet .acc-in input { min-height: 40px !important; padding-block: 8px !important; }
+.lend-sheet .acc-help { font-size: .8rem; line-height: 1.4; }
+.lend-sheet .acc-actions { position: sticky; bottom: -1px; padding-top: 10px; background: inherit; }

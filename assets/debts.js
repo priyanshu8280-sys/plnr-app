@@ -214,7 +214,7 @@
     requestAnimationFrame(() => o.classList.add("open"));
     const close = () => { o.classList.remove("open"); o.classList.add("closing"); setTimeout(() => o.remove(), 320); };
     o.addEventListener("click", (e) => { if (e.target === o || e.target.closest(".al-x")) close(); });
-    setTimeout(() => o.querySelector(pre.fromCalc || pre.amount ? 'input[name="who"]' : 'input[name="who"]')?.focus(), 300);
+    // no keyboard straight away: on a phone it would cover the Save button
     o.addEventListener("submit", (e) => {
       e.preventDefault();
       const f = new FormData(e.target), who = String(f.get("who") || "").trim(), amount = Math.round((+f.get("amount") || 0) * 100) / 100;
