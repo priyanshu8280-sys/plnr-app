@@ -89,6 +89,7 @@
         ${k.lent ? line("Lent out", "+" + rupees(k.lent)) : ""}
         ${k.cash ? line("Cash / on hold", "+" + rupees(k.cash)) : ""}
         ${calc && Math.abs(gap) >= 1 ? line(gap < 0 ? "Less on your calculator" : "More on your calculator", (gap < 0 ? "−" : "+") + rupees(Math.abs(gap))) : ""}
+        ${calc && gap >= 1 ? `<button type="button" class="sm-gaplent" data-go="gaplent" data-amt="${gap}">Someone has this ${rupees(gap)}? Put it in Lent ›</button>` : ""}
         <div class="eq"><span>Your money</span><b>${money(now.total)}</b></div>
         ${k.owe ? `<p>You also owe ${rupees(k.owe)}. It isn't taken off here.</p>` : ""}
         <div class="sm-links"><button type="button" data-go="check">Check with calculator</button>${k.lent || k.cash || k.owe ? `<button type="button" data-go="debts">Lent, cash and owed</button>` : ""}</div>
@@ -123,6 +124,7 @@
       <div class="sm-acts">
         <button type="button" class="sm-act out" data-go="out"><span aria-hidden="true">−</span>I spent</button>
         <button type="button" class="sm-act in" data-go="in"><span aria-hidden="true">+</span>I got money</button>
+        <button type="button" class="sm-act lend" data-go="lend"><span aria-hidden="true">↗</span>I lent</button>
         <button type="button" class="sm-act shot" data-go="shot" aria-label="Add from a photo or screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.2-1.8h6.2L16.300 6h1.200A2.500 2.500 0 0 1 20 8.500v8a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 16.500z"/><circle cx="12" cy="12.300" r="3.400"/></svg></button>
       </div>
       ${needs().map(([go, text]) => `<button type="button" class="sm-need" data-go="${go}"><span>${esc(text)}</span><i aria-hidden="true">›</i></button>`).join("")}
@@ -162,6 +164,8 @@
     else if (go === "calc") { localStorage.setItem("plnr-calc-shut", localStorage.getItem("plnr-calc-shut") === "1" ? "0" : "1"); render(); }
     else if (go === "check") window.plnrCalc?.ask("", window.plnrMoneyNow?.().total ?? 0);
     else if (go === "debts") window.plnrDebts?.open();
+    else if (go === "lend") window.plnrDebts?.lend();
+    else if (go === "gaplent") window.plnrDebts?.lend({ amount: +e.target.closest("[data-go]").dataset.amt || 0, fromCalc: true });
     else if (go === "all") { all = !all; render(); }
     else if (go === "more") openDetails(!root.classList.contains("simple-open"));
   }
