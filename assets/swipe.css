@@ -1,0 +1,47 @@
+/* plnr. Swipe between sections + the moving tab pill (see swipe.js) */
+
+/* pages slide in from the side you went to */
+@keyframes swInL { from { transform: translate3d(34px,0,0); opacity: .35; } to { transform: none; opacity: 1; } }
+@keyframes swInR { from { transform: translate3d(-34px,0,0); opacity: .35; } to { transform: none; opacity: 1; } }
+@keyframes swEndL { 0%,100% { transform: none; } 40% { transform: translate3d(-14px,0,0); } }
+@keyframes swEndR { 0%,100% { transform: none; } 40% { transform: translate3d(14px,0,0); } }
+.sw-in-l { animation: swInL .34s cubic-bezier(.2,.85,.25,1) both; }
+.sw-in-r { animation: swInR .34s cubic-bezier(.2,.85,.25,1) both; }
+.sw-end-l { animation: swEndL .34s ease-out; }
+.sw-end-r { animation: swEndR .34s ease-out; }
+.view { touch-action: pan-y; }
+
+/* ── tab bar: one pill slides to the tab you're on ── */
+:root body .tab-bar.has-pill { isolation: isolate; }
+.tab-pill {
+  position: absolute; z-index: -1; left: 0; top: 5px; bottom: 5px; width: 0;
+  border-radius: 999px; pointer-events: none; opacity: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 92%, #fff), var(--accent));
+  box-shadow: 0 1px 0 #ffffff40 inset, 0 6px 18px -6px color-mix(in srgb, var(--accent) 85%, transparent);
+  transition: transform .42s cubic-bezier(.3,1.35,.45,1), width .42s cubic-bezier(.3,1.35,.45,1), opacity .2s;
+  will-change: transform, width;
+}
+:root body .tab-bar.has-pill .tab-item,
+:root body .tab-bar.has-pill .tab-item.active {
+  background: transparent !important; box-shadow: none !important;
+  transition: color .25s ease, transform .15s ease;
+}
+:root body .tab-bar.has-pill .tab-item.is-on { color: var(--on-accent, #fff) !important; }
+:root body .tab-bar.has-pill .tab-item.is-on svg { stroke: currentColor !important; }
+:root body .tab-bar.has-pill .tab-item:not(.is-on):hover { color: var(--text) !important; }
+:root body .tab-bar.has-pill .tab-item:active { transform: scale(.94); }
+
+/* the icon gives a small bounce when its tab turns on */
+@keyframes tabPop { 0% { transform: scale(1); } 35% { transform: scale(1.22) translateY(-1px); } 70% { transform: scale(.94); } 100% { transform: scale(1); } }
+.tab-item.pop svg { animation: tabPop .45s cubic-bezier(.3,1.4,.5,1); }
+
+/* light theme: the pill text stays readable */
+html.light :root body .tab-bar.has-pill .tab-item.is-on, html[data-theme="light"] body .tab-bar.has-pill .tab-item.is-on { color: #fff !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-pill { transition: opacity .2s; }
+  .sw-in-l, .sw-in-r, .sw-end-l, .sw-end-r, .tab-item.pop svg { animation: none !important; }
+}
+
+/* Banks is a page on top: keep the tab bar over it so you always see where you are */
+body:has(#banksPage.open):not(:has(#bankPage)) .tab-bar { z-index: 75 !important; }
