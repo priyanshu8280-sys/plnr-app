@@ -37,3 +37,6 @@ html.light :root body .tab-bar.has-pill .tab-item.is-on, html[data-theme="light"
 
 /* Banks is a page on top: keep the tab bar over it so you always see where you are */
 body:has(#banksPage.open):not(:has(#bankPage)) .tab-bar { z-index: 75 !important; }
+/* only the tab under the pill is highlighted (the app may still mark the view underneath Banks) */
+:root body .tab-bar.has-pill .tab-item.active:not(.is-on) { color: var(--text-3) !important; font-weight: inherit; }
+:root body .tab-bar.has-pill .tab-item.active:not(.is-on) svg { stroke: currentColor !important; }

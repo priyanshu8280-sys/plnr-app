@@ -83,7 +83,7 @@
         <button type="button" class="sm-tile safe" data-money="safe"><span>${I.SHIELD_OK || ""}Safe money</span><b>${money(t.safe)}</b></button>
         <button type="button" class="sm-tile risk" data-money="risk"><span>${I.SHIELD_RISK || ""}Unsafe money</span><b>${money(t.risk)}</b></button>
       </div>
-      <button type="button" class="sm-calc" data-go="calc" aria-expanded="${!shut}"><span>${calc ? "Calculator" : "Your money"}${s?.at ? `<small>checked ${esc(dayName(iso(new Date(s.at))).toLowerCase())}</small>` : ""}</span><b>${money(now.total)}<i aria-hidden="true">${shut ? "⌄" : "⌃"}</i></b></button>
+      <button type="button" class="sm-calc" data-go="calc" aria-expanded="${!shut}"><span>${calc ? "Calculator" : "Your money"}${s?.at ? `<small>checked ${esc(dayName(iso(new Date(s.at))).toLowerCase())}</small>` : ""}</span><b>${shut ? money(now.total) : ""}<i aria-hidden="true">${shut ? "⌄" : "⌃"}</i></b></button>
       ${shut ? "" : `<div class="sm-sum">
         ${line("All banks", money(k.banks))}
         ${k.lent ? line("Lent out", "+" + rupees(k.lent)) : ""}
@@ -95,6 +95,11 @@
       </div>`}
     </div>`;
   }
+
+  // a coloured first letter for each row: the same name always gets the same colour
+  const initial = (n) => (String(n || "").trim().match(/[A-Za-z0-9]/) || ["•"])[0].toUpperCase();
+  // green is kept for money in, so names get any colour but green
+  const hue = (n) => { let h = 0; for (const c of String(n || "").toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 270; return h < 75 ? h : h + 90; };
 
   function render() {
     const hero = $("hero");
@@ -125,6 +130,7 @@
       <div class="card sm-list">
         <div class="sm-head"><h2>${thisMonth ? "This month" : MONTHS[+ym.slice(5) - 1]}</h2>${list.length ? `<span>In <b>${esc($("sumIncome")?.textContent || "₹0")}</b> · Out <b>${esc($("sumExpenses")?.textContent || "₹0")}</b></span>` : ""}</div>
         ${show.map((t) => `<button type="button" class="sm-row ${t.kind === "income" ? "in" : ""}" data-kind="${t.kind}" data-id="${esc(t.id)}"${t.fixed ? " data-fixed" : ""}>
+          <span class="sm-av" style="--h:${hue(nameOf(t))}" aria-hidden="true">${esc(initial(nameOf(t)))}</span>
           <span class="sm-who"><b>${esc(nameOf(t))}</b><small>${esc([dayName(t.date), t.fixed ? "every month" : t.category && t.category !== nameOf(t) ? t.category : ""].filter(Boolean).join(" · "))}</small></span>
           <span class="sm-amt">${t.kind === "income" ? "+" : ""}${rupees(t.amount)}</span></button>`).join("")
           || `<p class="sm-empty">Nothing here yet.<br>Tap <b>I spent</b> to add your first one.</p>`}

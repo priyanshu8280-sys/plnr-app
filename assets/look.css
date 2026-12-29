@@ -1,0 +1,113 @@
+/* plnr. Look: simpler, calmer screens. Loaded last; changes looks only, never what a screen does.
+   - Clean sans text (Geist) instead of typewriter text; numbers line up (tabular).
+   - Softer cards, one radius, quiet borders.
+   - Budget list: a coloured initial for each row.
+   - Planner: a light calendar; empty analytics hidden.
+   - Tasks: roomier rows, a clear check circle. */
+
+/* ── text ──────────────────────────────────────── */
+:root body, :root body button, :root body input, :root body select, :root body textarea {
+  font-family: Geist, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:root body { -webkit-font-smoothing: antialiased; }
+:root body :is(.hero-amount, .sm-amt, .sm-tile b, .sm-calc b, .sm-sum b, .bs-bal, .bs-tile b, .p-stat-val, .p-pri-val, .entry-amt, .card-total, .summary-cell .val) {
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+}
+/* small labels stay quiet capitals, but in the same clean font */
+:root body :is(.hero-label, .p-cal-dow, .p-stat-lbl, .p-pri-lbl, .bs-tile small, .t-pri) { letter-spacing: .06em; }
+
+/* ── cards ─────────────────────────────────────── */
+:root body :is(.card, .p-day-panel, .bs-list, .sm-money, .sm-list) {
+  border-radius: 20px !important;
+  border-color: color-mix(in srgb, var(--text) 7%, transparent) !important;
+}
+html[data-theme="dark"] body :is(.card, .p-day-panel, .bs-list) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 100%, #fff 2%), var(--surface)) !important;
+}
+
+/* ── Budget (simple view) ──────────────────────── */
+.sm-row { gap: 12px !important; padding: 10px 2px !important; }
+.sm-av {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  font-size: .9rem; font-weight: 600; color: hsl(var(--h) 70% 78%);
+  background: hsl(var(--h) 45% 50% / .16);
+}
+html[data-theme="light"] .sm-av { color: hsl(var(--h) 55% 35%); background: hsl(var(--h) 60% 55% / .14); }
+.sm-row.in .sm-av { color: #4ade80; background: color-mix(in srgb, #22c55e 15%, transparent); }
+html[data-theme="light"] .sm-row.in .sm-av { color: #15803d; }
+.sm-who { flex: 1; }
+.sm-who b { font-weight: 550 !important; }
+.sm-act { border-radius: 16px !important; }
+.sm-tile { border-radius: 16px !important; }
+.sm-head h2 { font-size: 1.5rem !important; }
+
+/* ── Planner ───────────────────────────────────── */
+:root body .p-cal-grid { gap: 6px !important; }
+:root body .p-cal-cell:not(.empty) {
+  border: 0 !important; border-radius: 12px !important;
+  background: color-mix(in srgb, var(--text) 4%, transparent) !important;
+  box-shadow: none !important; font-weight: 500;
+}
+:root body .p-cal-cell.today:not(.selected) { box-shadow: inset 0 0 0 1.5px var(--accent) !important; color: var(--accent) !important; }
+:root body .p-cal-cell.selected {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 92%, #fff), var(--accent)) !important;
+  color: #fff !important; box-shadow: 0 6px 16px -8px var(--accent) !important;
+}
+:root body .p-cal-cell.selected .day-num { color: #fff !important; }
+:root body .p-cal-cell.today:not(.selected) .day-num { color: var(--accent) !important; }
+:root body .p-cal-cell.selected .pri-svg { opacity: .55; }
+/* nothing planned this month: no rows of zeros and an empty 0% ring */
+#viewPlanner.pl-empty .p-analytics { display: none !important; }
+
+/* ── Tasks ─────────────────────────────────────── */
+:root body .t-item { border-radius: 16px !important; padding-block: 14px !important; }
+:root body .t-text { font-weight: 500; }
+:root body .t-check { border-radius: 50% !important; }
+
+/* ── Banks ─────────────────────────────────────── */
+:root body .bs-row { padding-block: 12px !important; }
+:root body .bs-tile { border-radius: 14px !important; }
+
+/* ── gentle motion (transform and opacity only, so it stays smooth) ── */
+@keyframes lkUp { from { opacity: 0; transform: translate3d(0,10px,0); } to { opacity: 1; transform: none; } }
+@keyframes lkPop { 0% { transform: scale(.86); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes lkTick { 0% { transform: scale(.6); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes lkDraw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes lkFade { from { opacity: .4; } to { opacity: 1; } }
+
+/* screen opening: cards and rows ease up one after another (look.js adds .lk-in once) */
+.lk-in > * { animation: lkUp .42s cubic-bezier(.2,.8,.2,1) both; }
+.lk-in > :nth-child(2) { animation-delay: .04s; } .lk-in > :nth-child(3) { animation-delay: .08s; }
+.lk-in > :nth-child(4) { animation-delay: .12s; } .lk-in > :nth-child(5) { animation-delay: .16s; }
+.lk-in > :nth-child(6) { animation-delay: .2s; }  .lk-in > :nth-child(n+7) { animation-delay: .24s; }
+.lk-rows .sm-row { animation: lkUp .38s cubic-bezier(.2,.8,.2,1) both; }
+.lk-rows .sm-row:nth-of-type(2) { animation-delay: .05s; } .lk-rows .sm-row:nth-of-type(3) { animation-delay: .1s; }
+.lk-rows .sm-row:nth-of-type(4) { animation-delay: .15s; } .lk-rows .sm-row:nth-of-type(n+5) { animation-delay: .2s; }
+
+/* soft press on anything you tap */
+:root body :is(.sm-row, .sm-tile, .sm-act, .sm-need, .t-item, .p-task, .p-cal-cell:not(.empty), .bs-row, .bs-tile, .sm-calc, .icon-btn) {
+  transition: transform .16s cubic-bezier(.2,.8,.2,1), background-color .2s, box-shadow .2s;
+}
+:root body :is(.sm-row, .t-item, .p-task, .bs-row):active { transform: scale(.985); }
+:root body :is(.sm-tile, .sm-act, .sm-need, .bs-tile, .icon-btn):active { transform: scale(.96); }
+:root body .p-cal-cell:not(.empty):active { transform: scale(.9); }
+
+/* Planner: the day you pick pops; the task list under it fades in */
+:root body .p-cal-cell.selected { animation: lkPop .32s cubic-bezier(.3,1.4,.5,1); }
+:root body .p-day-panel { animation: lkFade .25s ease-out; }
+
+/* ticking a task: the circle springs and the tick draws itself (look.js marks the one you tapped) */
+.lk-ticked .t-check, .lk-ticked .p-task-check { animation: lkTick .42s cubic-bezier(.3,1.5,.5,1); }
+.lk-ticked .t-check svg polyline, .lk-ticked .p-task-check svg polyline { stroke-dasharray: 24; animation: lkDraw .35s .08s ease-out both; }
+.lk-ticked { animation: lkFade .3s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-in > *, .lk-rows .sm-row, .p-cal-cell.selected, .p-day-panel, .lk-ticked, .lk-ticked .t-check, .lk-ticked svg polyline { animation: none !important; }
+}
+
+/* Banks header: "Manage" as a quiet pill, not a grey box */
+:root body .bp-header .bp-edit {
+  appearance: none; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); padding: 7px 14px;
+  font: 500 .82rem Geist, system-ui, sans-serif; cursor: pointer;
+}
