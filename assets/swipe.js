@@ -1,6 +1,6 @@
 /* plnr. Swipe between sections, and a tab bar that moves with you.
    - Swipe left: next section (Budget → Planner → Tasks → Banks). Swipe right: the one before.
-   - The page follows your finger a little, then slides in from the side you swiped to.
+   - The new page slides in lightly from the side you swiped to (only its content, never the pinned + button).
    - A pill slides under the active tab; the icon gives a small bounce.
    Never takes a swipe that belongs to something else: an open window, a row's delete swipe, a sideways
    list (bank chips, calendar strips), a text box, a chart, or the phone's edge back-gesture. */
@@ -17,19 +17,19 @@
   const viewEl = (v) => v === "banks" ? document.getElementById("banksPage") : document.getElementById("view" + v[0].toUpperCase() + v.slice(1));
 
   /* ── going to a section ─────────────────────────── */
+  // Slide only the page's own content: moving the whole page would drag the pinned + button and sheets with it
+  function slideIn(v, dir) {
+    const el = viewEl(v); if (!el || reduce.matches || !el.animate) return;
+    const kids = v === "banks" ? [...el.children] : [...el.children].filter((c) => c.offsetParent !== null && getComputedStyle(c).position !== "fixed");
+    kids.forEach((k) => k.animate([{ transform: `translate3d(${dir * 22}px,0,0)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 230, easing: "cubic-bezier(.2,.8,.2,1)" }));
+  }
   let busy = false;
   function go(to, dir) {
     const from = current();
     if (busy || to === from || !tab(to)) return;
-    busy = true; setTimeout(() => (busy = false), 360);
+    busy = true; setTimeout(() => (busy = false), 260);
     buzz(8);
-    const slide = () => {
-      const el = viewEl(to);
-      if (!el || reduce.matches) return;
-      el.classList.remove("sw-in-l", "sw-in-r"); void el.offsetWidth;
-      el.classList.add(dir > 0 ? "sw-in-l" : "sw-in-r");
-      setTimeout(() => el.classList.remove("sw-in-l", "sw-in-r"), 420);
-    };
+    const slide = () => slideIn(to, dir);
     if (from === "banks") {
       // Banks is a page on top: close it first (its own back step), then switch underneath
       history.back();
@@ -44,12 +44,11 @@
     const to = list[i + dir];
     if (to) go(to, dir); else nudge(dir);
   }
-  // at the first or last section: a small bounce says "nothing more this way"
+  // at the first or last section: the page stays still, only the tab pill gives a tiny nudge
   function nudge(dir) {
-    const el = viewEl(current()); if (!el || reduce.matches) return;
-    el.classList.remove("sw-end-l", "sw-end-r"); void el.offsetWidth;
-    el.classList.add(dir > 0 ? "sw-end-l" : "sw-end-r");
-    setTimeout(() => el.classList.remove("sw-end-l", "sw-end-r"), 380);
+    if (!pill || reduce.matches || !pill.animate) return;
+    const x = pill.style.transform || "none";
+    pill.animate([{ transform: x }, { transform: `${x} translateX(${dir * 6}px)` }, { transform: x }], { duration: 220, easing: "ease-out" });
   }
 
   /* ── the gesture ────────────────────────────────── */
@@ -72,7 +71,7 @@
     if (anyOpen() && !banksOpen()) return;
     if (sideScroller(tgt)) return;
     const row = tgt.closest?.(".entry");
-    g = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, dir: "", row: !!row, rowOpen: !!row?.classList.contains("swiped"), el: viewEl(current()) };
+    g = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, dir: "", row: !!row, rowOpen: !!row?.classList.contains("swiped"), };
   }, { passive: true });
   document.addEventListener("touchmove", (e) => {
     if (!g) return;
@@ -85,25 +84,17 @@
     // a row's own swipe: left opens its delete button, so only a swipe right (on a closed row) moves sections
     if (g.row && (dx < 0 || g.rowOpen)) { g = null; return; }
     g.dx = dx;
-    if (g.el && !reduce.matches) {
-      const list = sections(), i = list.indexOf(current()), edge = (dx < 0 && i === list.length - 1) || (dx > 0 && i === 0);
-      const move = edge ? dx * 0.12 : dx * 0.3;                 // follows the finger, heavier at the ends
-      g.el.style.transition = "none";
-      g.el.style.transform = `translate3d(${move}px,0,0)`;
-      g.el.style.opacity = String(1 - Math.min(0.25, Math.abs(move) / 600));
-    }
   }, { passive: true });
-  const reset = (el) => { if (!el) return; el.style.transition = "transform .28s cubic-bezier(.2,.9,.3,1.2), opacity .28s"; el.style.transform = ""; el.style.opacity = ""; setTimeout(() => (el.style.transition = ""), 300); };
   document.addEventListener("touchend", () => {
     if (!g) return;
-    const { dx, t, el, dir } = g; g = null;
+    const { dx, t, dir } = g; g = null;
     if (dir !== "x") return;
-    const fast = Math.abs(dx) / Math.max(1, Date.now() - t) > 0.5;
-    const far = Math.abs(dx) > Math.min(110, innerWidth * 0.26);
-    if (el) { el.style.transition = "none"; el.style.transform = ""; el.style.opacity = ""; }
-    if ((far || (fast && Math.abs(dx) > 40))) step(dx < 0 ? 1 : -1); else reset(el);
+    // a short quick flick is enough; a slow swipe needs about a sixth of the screen
+    const fast = Math.abs(dx) / Math.max(1, Date.now() - t) > 0.3;
+    const far = Math.abs(dx) > Math.min(70, innerWidth * 0.18);
+    if (far || (fast && Math.abs(dx) > 30)) step(dx < 0 ? 1 : -1);
   }, { passive: true });
-  document.addEventListener("touchcancel", () => { if (g?.el) reset(g.el); g = null; }, { passive: true });
+  document.addEventListener("touchcancel", () => { g = null; }, { passive: true });
 
   /* ── the sliding pill under the active tab ──────── */
   let pill = null, lastActive = "";
@@ -128,12 +119,7 @@
     if (banksOpen() && t.dataset.view === "banks") return;
     setTimeout(() => {
       place();
-      const el = viewEl(t.dataset.view);
-      if (el && from !== to && from >= 0 && to >= 0 && !reduce.matches && !busy) {
-        el.classList.remove("sw-in-l", "sw-in-r"); void el.offsetWidth;
-        el.classList.add(to > from ? "sw-in-l" : "sw-in-r");
-        setTimeout(() => el.classList.remove("sw-in-l", "sw-in-r"), 420);
-      }
+      if (from !== to && from >= 0 && to >= 0 && !busy) slideIn(t.dataset.view, to > from ? 1 : -1);
     }, 30);
   }, true);
 
