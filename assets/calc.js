@@ -334,9 +334,11 @@
     return round(+s.total + flowSince(+s.at || 0) + debtsSince(s));
   }
 
-  /* Income − Expenses and your real money (calculator / banks) should agree. When they don't, say by how much,
-     and let you record the difference in one tap (money that left without a message: cash spent, mostly). */
+  /* The "spent but not added" line is switched off: Income − Expenses of one month can't be compared with your
+     money (what you had before the month, and money moved between months, make huge false gaps). */
+  const SHOW_GAP = false;
   function gapRow(legend, income, spent, money) {
+    if (!SHOW_GAP) { document.getElementById("calcGap")?.remove(); return; }
     const bn = window.plnrBudgetNow?.();
     let row = document.getElementById("calcGap");
     const here = bn && Math.abs(bn.income - income) < 0.5 && Math.abs(bn.spent - spent) < 0.5;   // the circle shows this month
